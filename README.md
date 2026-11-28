@@ -7,7 +7,6 @@ that output into a short note. Every note is checked against the model output be
 Everything runs in the browser with no server, and it keeps working offline after the first visit.
 
 > Status: work in progress for the AI for Medicine Global Student Hackathon (due 2026-12-04).
-> Numbers marked _TBD_ are filled in by the final run.
 
 ## Problem and who has it
 Many clinics that take chest X-rays have no radiologist on site. Films are read by a GP, clinical
@@ -20,6 +19,16 @@ radiologist can always be consulted later. It is built for phone-level hardware 
 the image model is 17 MB and runs on the CPU in the browser.
 
 ## What the clinician sees
+**Try it:** [live demo](https://andrewlee23023-maker.github.io/CheXLite/) · sample films:
+[normal](https://andrewlee23023-maker.github.io/CheXLite/?img=samples/normal-pa.jpg),
+[enlarged heart](https://andrewlee23023-maker.github.io/CheXLite/?img=samples/cardiomegaly.jpg),
+[heart failure](https://andrewlee23023-maker.github.io/CheXLite/?img=samples/heart-failure.jpg),
+[pleural effusion](https://andrewlee23023-maker.github.io/CheXLite/?img=samples/left-effusion.jpg),
+[lateral view (rejected)](https://andrewlee23023-maker.github.io/CheXLite/?img=samples/lateral-view.jpg).
+The samples are openly licensed films from Wikimedia Commons, not CheXpert (`app/samples/ATTRIBUTION.md`).
+
+0. **Input check:** if the image doesn't look like a frontal chest X-ray (a lateral view, another body
+   part, a photo, a blank image), the app says so and shows no result.
 1. **Decision:** "Refer to a radiologist" or "No referral suggested", with the any-finding score and
    threshold. If a finding is flagged but the overall score stays below the referral threshold, the
    title says "Take a closer look".
@@ -37,6 +46,20 @@ atelectasis, edema and effusion; U-zeros for consolidation), except cardiomegaly
 are ignored. The experiment loop found that change (below). Studies are scored by the maximum over their
 images. Export: ONNX, ~17 MB fp32, with an analytic Grad-CAM head checked against autograd
 (max probability difference 4e-7).
+
+**The app computes what was evaluated.** The browser reproduces the training preprocessing exactly:
+`app/preprocess.js` ports PIL's grayscale conversion and antialiased bilinear resize, including its
+fixed-point arithmetic, and `tests/test_resize.mjs` checks it byte for byte against Pillow. On 300 dev
+films, the app's probabilities match the Python pipeline to within 1e-5, with 0 flag and 0 referral
+changes (`tests/browser_parity.py`, `experiments_results/browser_parity.json`). An external review found
+that the earlier canvas resize changed at least one flag on 21% of films; we reproduced that (62/300 films,
+6 referral changes) before fixing it. So the valid numbers below describe what a clinician sees.
+
+**Input gate** (`export/input_gate.py`). Two small heads on the classifier's own pooled features, baked
+into the ONNX file: a logistic "standard frontal film or not" head (trained on frontal vs. lateral films
+from the training split, plus upside-down, rotated and inverted frontal films and synthetic non-X-ray
+images), and a Mahalanobis distance to frontal training films (top 64 principal components). The
+classifier's outputs are unchanged.
 
 **Self-improving experiment loop.** An Opus orchestrator runs one experiment per iteration, with Haiku
 subagents: an analyst proposes hypotheses, an experimenter edits `src/` and trains, and an auditor
@@ -79,17 +102,28 @@ structured output only (scores, thresholds, refer decision, region names). It ne
   note model was trained on, at full precision (see below). Files are under 90 MB so GitHub Pages can serve them.
   It runs in transformers.js on WebGPU when available, otherwise multithreaded WASM.
 
-**Faithfulness verifier** (`app/note.js`, twin in `llm/note_rules.py`; parity-tested on 2,473 vectors,
-0 mismatches). A note passes only if:
-- the referral decision matches;
-- every flagged finding is mentioned and no unflagged finding is asserted (negation-aware);
-- regions match the heatmap regions;
-- every number appears in the model output;
-- it names nothing outside the five findings;
+**Faithfulness verifier** (`app/note.js`, twin in `llm/note_rules.py`; the two agree on all 4,702
+test vectors in `llm/rule_vectors.json`). A note passes only if:
+- every clause that recommends or declines referral matches the decision (checked clause by clause, so
+  "Refer now, nothing can wait" is a referral, and "referral threshold" is not a referral statement);
+- every flagged finding is stated positively, and unflagged findings appear only inside a negation's
+  scope: right after "no / not / did not flag" (across a list of finding names) or before "was not
+  flagged". A "not" elsewhere in the sentence does not count;
+- region names are those of flagged findings, in that finding's sentence, and no other location words
+  appear (left, right, base, apex, lobe, hilum, …);
+- every number, integers and percentages included, is a score or threshold from the model output;
+- it names nothing outside the five findings, and uses no reassurance ("normal", "healthy", "discharge"),
+  treatment ("start", "antibiotics", "diuretics") or certainty language ("likely", "confirmed", "heart
+  failure", "urgent"), apart from a few exact disclaimer phrases;
 - it has at most 120 words.
 
-On deliberately corrupted notes it catches 100% of most corruption types, 95% of wrong percentages,
-and 93% of invented numbers.
+Version 2 of these rules came from an external review that fed version 1 hand-written unsafe notes; six
+of them passed and one correct note failed. All of those, plus extra probes, are now test vectors with
+fixed expected verdicts (`llm/adversarial_notes.py`). On notes the shipped model actually writes for dev
+cases, version 2 rejects nothing that version 1 accepted (290/300 and 388/400 both ways), and the same
+holds on the held-out set, scored once with the new rules (381/400 both ways; `llm/score_shipped.py`). On
+deliberately corrupted notes it catches 100% of most corruption types, 93% of changed scores and 95% of
+wrong percentages (the rest happen to equal another real score or threshold).
 
 ## Evaluation
 | Set | Labels | Size | Used for |
@@ -128,6 +162,24 @@ cardiomegaly flag misses half of the cardiomegaly cases at its threshold. Most o
 still referred through the overall score, but the "where to look" pointer for the heart is unreliable.
 Full numbers: `experiments_results/final_valid.json`.
 
+**Input gate** (thresholds set on dev; `experiments_results/input_gate.json`). Share of images rejected:
+
+| Input | First thresholds (99% / 99.5% of dev frontal) | Shipped thresholds |
+|---|---|---|
+| Dev frontal films (1,500) | 1.4% | **0.27%** |
+| Dev lateral films (1,000) | 100% | **100%** |
+| Dev frontal films upside down / rotated 90° / gray levels inverted (300 each) | 100% | **100%** |
+| Synthetic non-X-ray images (300) | 100% | **100%** |
+| Dev frontal films mirrored left-right (300) | 2% | 0.3% (not detectable; see limitations) |
+| Openly licensed frontal films from other hospitals (4 samples) | 2 of 4 rejected | **0 of 4** |
+| Other images (hand, knee, skull, abdomen, pelvis, foot X-rays; cat, landscape, face, document; blue rectangle) | 11 of 11 | **11 of 11** |
+
+How the thresholds were chosen, honestly: the first version accepted 99% (frontal head) and 99.5%
+(distance) of dev frontal films, and rejected two of the four frontal sample films from other
+hospitals. A clinic's films come from "other hospitals" too, so we moved the frontal head to its
+decision boundary and the distance to the 99.9th percentile of dev frontal films. Everything else stayed
+rejected. The four sample films informed this choice, so they are not an independent test of it.
+
 Reference point, not a target: the CheXpert paper (Irvin et al. 2019) reports three radiologists' operating
 points on these same valid labels.
 
@@ -146,6 +198,7 @@ classifier outputs come from frontal dev images the classifier never trained on.
 | Previous ONNX: 4-bit body, 8-bit lm_head, full vocab (357 MB) | held-out 400, greedy, ONNX Runtime | 96.5% [94.2, 97.9] (386/400) |
 | Small-vocab ONNX: 4-bit body, fp32 lm_head over 453 note tokens (172 MB) | held-out 400, greedy, ONNX Runtime | 93.8% [90.9, 95.7] (375/400) |
 | **Shipped ONNX**: same, after quantization-aware fine-tuning (172 MB) | held-out 400, greedy, ONNX Runtime | **95.3% [92.7, 96.9]** (381/400) |
+| Shipped ONNX, scored with verifier version 2 (stricter, see below) | held-out 400 | **95.3%** (381/400; no note newly rejected) |
 
 How we got here, honestly: the SFT model's failures on the first real set were concentrated in cases the
 synthetic sampler rarely produced (4–5 flags: 25% of real outputs vs 5% of synthetic; flagged but not
@@ -224,7 +277,12 @@ reported, the verifier rejected it, and the template stayed.
   of the final classifier differs slightly.
 - Heatmaps are coarse (7×7 Grad-CAM) and not validated against radiologist segmentations; that would
   need CheXlocalize.
-- Phone photos of films (CheXphoto) are not evaluated yet.
+- Phone photos of films (CheXphoto) are not evaluated yet. The input gate lets the three photos of films
+  we tried through (they are chest X-rays), so it does not protect against photo artifacts.
+- The input gate can't detect a mirrored film (it looks like a normal film with the heart on the right),
+  and it wrongly rejects about 0.3% of real frontal films, telling the user to get a radiologist read.
+- Heatmaps can land on burned-in text markers (the review saw one on an "LT" marker on a lateral film,
+  which the gate now rejects). Treat the heatmap as a pointer, not evidence.
 - The LLM note adds no diagnostic information. It only rephrases the classifier output, and the
   verifier checks consistency, not clinical correctness.
 - The note model is a ~170 MB one-time download and still takes 15–50 s per note on a desktop
@@ -242,6 +300,9 @@ python eval/evaluate.py --split valid
 python llm/make_pairs.py && python llm/finetune.py && python llm/grpo.py
 python llm/real_facts.py --n 400 --seed 1 --exclude llm/data/real_facts.jsonl --out llm/data/real_facts_heldout.jsonl
 python llm/eval_llm.py --model llm/runs/gemma270m-grpo --facts llm/data/real_facts_heldout.jsonl
+python export/input_gate.py                   # frontal-film gate baked into app/model/chexlite.onnx
+node tests/test_resize.mjs && node llm/test_parity.mjs   # preprocessing and verifier twins
+python tests/browser_parity.py ref && python tests/parity_server.py   # then open tests/parity.html
 python llm/real_facts.py --n 1500 --seed 2 --exclude llm/data/real_facts.jsonl llm/data/real_facts_heldout.jsonl --out llm/data/real_facts_dev2.jsonl
 head -1200 llm/data/real_facts_dev2.jsonl > llm/data/dev2_train.jsonl; tail -300 llm/data/real_facts_dev2.jsonl > llm/data/dev2_select.jsonl
 python llm/qat.py --out llm/runs/gemma270m-qat   # quantization-aware fine-tuning

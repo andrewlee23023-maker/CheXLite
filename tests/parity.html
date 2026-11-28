@@ -1,0 +1,43 @@
+<!doctype html><meta charset=utf-8><title>Preprocessing parity</title><pre id=log>running</pre>
+<script src="../app/vendor/ort/ort.wasm.min.js"></script>
+<script type=module>
+// Runs the app's preprocess.js and the previous canvas resize on the films listed in
+// tests/_out/parity_ref.json and posts both probability vectors per film.
+import { imageToInput, decodeImage } from "../app/preprocess.js";
+const log = (m) => (document.getElementById("log").textContent = m);
+const post = (o) => fetch("/result", { method: "POST", body: JSON.stringify(o) });
+const meta = await (await fetch("../app/model/meta.json")).json();
+ort.env.wasm.wasmPaths = new URL("../app/vendor/ort/", location.href).href;
+ort.env.wasm.numThreads = 1;
+const sess = await ort.InferenceSession.create("../app/model/chexlite.onnx", { executionProviders: ["wasm"] });
+const { paths } = await (await fetch("_out/parity_ref.json")).json();
+const s = meta.img_size;
+
+function oldInput(bitmap) {              // the app's previous canvas-based resize, for comparison
+  let cur = bitmap, cw = bitmap.width, ch = bitmap.height;
+  while (cw / 2 >= s && ch / 2 >= s) {
+    const c = new OffscreenCanvas(Math.round(cw / 2), Math.round(ch / 2)), g = c.getContext("2d");
+    g.imageSmoothingQuality = "high"; g.drawImage(cur, 0, 0, c.width, c.height); cur = c; cw = c.width; ch = c.height;
+  }
+  const out = new OffscreenCanvas(s, s), g = out.getContext("2d");
+  g.imageSmoothingQuality = "high"; g.drawImage(cur, 0, 0, s, s);
+  const d = g.getImageData(0, 0, s, s).data, x = new Float32Array(3 * s * s);
+  for (let i = 0; i < s * s; i++) {
+    const l = Math.round(0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2]) / 255;
+    for (let c = 0; c < 3; c++) x[c * s * s + i] = (l - meta.mean[c]) / meta.std[c];
+  }
+  return x;
+}
+const run = async (x) => Array.from((await sess.run({ image: new ort.Tensor("float32", x, [1, 3, s, s]) })).probs.data);
+
+const prefix = new URLSearchParams(location.search).get("root") || "/chexlite/data/chexpert/";
+for (let i = 0; i < paths.length; i++) {
+  const blob = await (await fetch(prefix + paths[i])).blob();
+  const oldBitmap = await createImageBitmap(blob);                  // what the app used to do
+  const bitmap = await decodeImage(blob);
+  await post({ path: paths[i], new: await run(imageToInput(bitmap, meta)), old: await run(oldInput(oldBitmap)) });
+  log(`${i + 1}/${paths.length}`);
+}
+await post({ done: true });
+log("DONE");
+</script>

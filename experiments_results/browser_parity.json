@@ -1,0 +1,42 @@
+{
+  "n": 300,
+  "labels": [
+    "Atelectasis",
+    "Cardiomegaly",
+    "Consolidation",
+    "Edema",
+    "Pleural Effusion"
+  ],
+  "new": {
+    "mean_abs_dp": 0.0,
+    "p95_abs_dp": 0.0,
+    "max_abs_dp": 0.0,
+    "films_with_any_flag_change": 0,
+    "flag_changes_per_label": {
+      "Atelectasis": 0,
+      "Cardiomegaly": 0,
+      "Consolidation": 0,
+      "Edema": 0,
+      "Pleural Effusion": 0
+    },
+    "referral_changes": 0,
+    "refer_to_no_refer": 0,
+    "label": "app preprocess.js (exact PIL port)"
+  },
+  "old": {
+    "mean_abs_dp": 0.02617,
+    "p95_abs_dp": 0.09547,
+    "max_abs_dp": 0.35986,
+    "films_with_any_flag_change": 62,
+    "flag_changes_per_label": {
+      "Atelectasis": 10,
+      "Cardiomegaly": 14,
+      "Consolidation": 18,
+      "Edema": 16,
+      "Pleural Effusion": 15
+    },
+    "referral_changes": 6,
+    "refer_to_no_refer": 0,
+    "label": "previous canvas drawImage resize"
+  }
+}

@@ -22,7 +22,7 @@
     7,
     7
   ],
-  "onnx_bytes": 16860337,
+  "onnx_bytes": 17114286,
   "flag_thresholds": {
     "Atelectasis": 0.2683658,
     "Cardiomegaly": 0.11456649,
@@ -32,7 +32,14 @@
   },
   "refer_threshold": 0.2902762,
   "target_sensitivity": 0.95,
-  "threshold_source": "dev (provisional)",
+  "threshold_source": "dev",
   "flag_target_sensitivity": 0.8,
-  "metrics_summary": "Tested once on 200 CheXpert validation studies read by 3 radiologists: it referred 118 of 128 studies with a finding (92%) and missed 10, while 65% of normal studies were not referred. Mean AUROC 0.86. Thresholds were fixed before this test."
+  "metrics_summary": "Tested once on 200 CheXpert validation studies read by 3 radiologists: it referred 118 of 128 studies with a finding (92%) and missed 10, while 65% of normal studies were not referred. Mean AUROC 0.86. Thresholds were fixed before this test.",
+  "input_gate": {
+    "gate_logit_min": 0.0,
+    "ood_max": 160.71945190429688,
+    "feature": "/ReduceMean_output_0",
+    "pca_k": 64,
+    "note": "accept only if gate_logit >= gate_logit_min and ood <= ood_max (logistic boundary; 99.9th pct of dev frontal distances)"
+  }
 }

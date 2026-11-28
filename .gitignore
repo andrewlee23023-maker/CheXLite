@@ -25,3 +25,4 @@ llm/runs/
 !app/llm-model/onnx/*.onnx
 experiments/runs/
 experiments/STOP
+tests/_out/

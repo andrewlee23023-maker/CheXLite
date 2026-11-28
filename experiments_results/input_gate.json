@@ -1,0 +1,174 @@
+{
+  "thresholds": {
+    "gate_logit_min": 0.0,
+    "ood_max": 160.72
+  },
+  "rejected_share": {
+    "frontal": {
+      "n": 1500,
+      "rejected": 0.0027,
+      "by_gate": 0.0013,
+      "by_ood": 0.0013
+    },
+    "lateral": {
+      "n": 1000,
+      "rejected": 1.0,
+      "by_gate": 1.0,
+      "by_ood": 0.006
+    },
+    "rotated_180": {
+      "n": 300,
+      "rejected": 1.0,
+      "by_gate": 1.0,
+      "by_ood": 0.3033
+    },
+    "rotated_90": {
+      "n": 300,
+      "rejected": 1.0,
+      "by_gate": 1.0,
+      "by_ood": 0.8067
+    },
+    "inverted": {
+      "n": 300,
+      "rejected": 1.0,
+      "by_gate": 1.0,
+      "by_ood": 0.2667
+    },
+    "mirrored": {
+      "n": 300,
+      "rejected": 0.0033,
+      "by_gate": 0.0,
+      "by_ood": 0.0033
+    },
+    "synthetic": {
+      "n": 300,
+      "rejected": 1.0,
+      "by_gate": 1.0,
+      "by_ood": 0.99
+    }
+  },
+  "threshold_sweep": {
+    "strict_99_99.5": {
+      "gate_logit_min": 3.4104,
+      "ood_max": 129.0,
+      "frontal": 0.014,
+      "lateral": 1.0,
+      "rotated_180": 1.0,
+      "rotated_90": 1.0,
+      "inverted": 1.0,
+      "mirrored": 0.02,
+      "synthetic": 1.0
+    },
+    "shipped_boundary_99.9": {
+      "gate_logit_min": 0.0,
+      "ood_max": 160.72,
+      "frontal": 0.0027,
+      "lateral": 1.0,
+      "rotated_180": 1.0,
+      "rotated_90": 1.0,
+      "inverted": 1.0,
+      "mirrored": 0.0033,
+      "synthetic": 1.0
+    }
+  },
+  "extra_images": {
+    "0_hand_x_ray_radiograp.jpg": {
+      "gate_logit": -1.46,
+      "ood": 319.7,
+      "rejected": true
+    },
+    "10_blue_rectangle.png": {
+      "gate_logit": -8.89,
+      "ood": 207.6,
+      "rejected": true
+    },
+    "11_photo_of_film_effusion.jpg": {
+      "gate_logit": 5.71,
+      "ood": 121.8,
+      "rejected": false
+    },
+    "12_photo_of_screen_effusion.jpg": {
+      "gate_logit": 0.91,
+      "ood": 130.7,
+      "rejected": false
+    },
+    "13_photo_of_film_lightbox.jpg": {
+      "gate_logit": 0.35,
+      "ood": 151.3,
+      "rejected": false
+    },
+    "1_knee_x_ray_radiograp.jpg": {
+      "gate_logit": -6.59,
+      "ood": 234.7,
+      "rejected": true
+    },
+    "2_skull_x_ray_radiogra.jpg": {
+      "gate_logit": -6.05,
+      "ood": 166.2,
+      "rejected": true
+    },
+    "3_abdominal_x_ray_radi.jpg": {
+      "gate_logit": -5.14,
+      "ood": 219.2,
+      "rejected": true
+    },
+    "4_pelvis_x_ray_radiogr.jpg": {
+      "gate_logit": -6.79,
+      "ood": 149.1,
+      "rejected": true
+    },
+    "5_foot_x_ray_radiograp.jpg": {
+      "gate_logit": -6.4,
+      "ood": 205.0,
+      "rejected": true
+    },
+    "6_cat_photograph.jpg": {
+      "gate_logit": -6.93,
+      "ood": 175.5,
+      "rejected": true
+    },
+    "7_landscape_photograph.jpg": {
+      "gate_logit": -6.34,
+      "ood": 232.9,
+      "rejected": true
+    },
+    "8_portrait_photograph_.jpg": {
+      "gate_logit": -6.3,
+      "ood": 195.7,
+      "rejected": true
+    },
+    "9_printed_document_pag.jpg": {
+      "gate_logit": -8.44,
+      "ood": 232.1,
+      "rejected": true
+    }
+  },
+  "sample_films": {
+    "cardiomegaly.jpg": {
+      "gate_logit": 3.33,
+      "ood": 55.7,
+      "rejected": false
+    },
+    "heart-failure.jpg": {
+      "gate_logit": 3.51,
+      "ood": 97.6,
+      "rejected": false
+    },
+    "lateral-view.jpg": {
+      "gate_logit": -8.78,
+      "ood": 105.3,
+      "rejected": true
+    },
+    "left-effusion.jpg": {
+      "gate_logit": 6.45,
+      "ood": 154.2,
+      "rejected": false
+    },
+    "normal-pa.jpg": {
+      "gate_logit": 4.18,
+      "ood": 64.2,
+      "rejected": false
+    }
+  },
+  "classifier_outputs_max_abs_change": 0.0
+}

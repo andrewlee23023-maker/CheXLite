@@ -75,6 +75,11 @@ def fmt2(x):
     return f"{x:.2f}"
 
 
+def region_phrase(r):
+    """'the right lower zone', but 'both lower zones' (no article)."""
+    return r if r.startswith("both") else f"the {r}"
+
+
 def template_note(f):
     flagged = [x for x in f["findings"] if x["flagged"]]
     clear = [x for x in f["findings"] if not x["flagged"]]
@@ -86,7 +91,7 @@ def template_note(f):
     else:
         out.append("No referral suggested: no finding passed the screening threshold. This does not rule out disease.")
     for x in flagged:
-        where = f": check the {x['region']}" if x["region"] else ""
+        where = f": check {region_phrase(x['region'])}" if x["region"] else ""
         out.append(f"{x['name']} flagged (score {fmt2(x['p'])}){where}.")
     if f["refer"] and not flagged:
         out.append("No single finding passed its own threshold, but the combined score did, so a radiologist read is still advised.")
@@ -114,7 +119,125 @@ def _mentions(s, label):
     return any(r.search(s) for r in SYN[label])
 
 
+# ---- verifier v2 (hardened after an external review; v1 kept below as verify_v1 for comparison) ----
+# Words that may sit between a negation cue and a finding name ("the model did not flag X or Y",
+# "No flag for X, Y or Z", "Not flagged: X, Y"), or between a finding and a trailing negation
+# ("X and Y were not flagged"). Anything else ends the negation's scope.
+FILLER = set("""flag flagged flags for of the a an model did does do or and nor any signs sign evidence finding
+findings this on in is was are were there also either other score scores threshold thresholds vs versus
+its their with found""".split())
+NAME_WORDS = set("""atelectasis collapse collapsed cardiomegaly enlarged heart cardiac enlargement consolidation
+consolidations edema oedema fluid lungs lung effusion effusions pleural around""".split())
+NEG_CUES = {"no", "not", "none", "without", "nor", "neither", "never", "didn't", "doesn't", "isn't", "wasn't",
+            "aren't", "weren't", "don't"}
+POST_PRED = {"flagged", "flag", "detected", "seen", "found", "present", "raised", "above", "reported", "identified", "shown"}
+TOKEN = re.compile(r"[a-z']+|\d+(?:\.\d+)?")
+# Reassurance, treatment and diagnostic-certainty language: the model output supports none of it.
+DENY = re.compile(r"\b(normal|healthy|unremarkable|benign|reassur\w*|discharg\w*|safe(ly)?|clear|fine|"
+                  r"treat\w*|therap\w*|prescri\w*|diuretic\w*|antibiotic\w*|medication\w*|medicine\w*|drugs?|doses?|"
+                  r"start|give|admit\w*|surgery|likely|probabl\w*|consistent with|indicat\w*|"
+                  r"heart failure|urgent\w*|emergenc\w*|immediate\w*|definite\w*|confirm(s|ed)?|diagnosed|"
+                  r"rules? out|ruled out)\b", re.I)
+# Exact safe phrasings that contain a denied word (disclaimers seen in the training notes).
+DENY_OK = re.compile(r"\b(does not|doesn't|cannot|can't|not) (rule out|confirm|give)\b|\bnot a (diagnosis|confirmed)\b|"
+                     r"\ba normal (screen|result) does not rule out\b|\btreat (this|these|it|the)( \w+)?( only)? as\b|"
+                     r"\bas indicated by the model\b", re.I)
+RIGHT_AT = re.compile(r"\bright (at|on|around|near|below|above|under|over)\b", re.I)   # "right at the threshold"
+LOCATION = re.compile(r"\b(right|left|bilateral\w*|apex|apices|apical|bases?|basal|lobes?|lobar|hil(um|ar|a)|perihilar|"
+                      r"costophrenic|mediastin\w*|lingula\w*|retrocardiac|zones?|lung fields?|lateral|medial)\b", re.I)
+REFER_THRESHOLD = re.compile(r"\b(referral|refer) (threshold|cut-?off|score)\b|\bthreshold (for|of) referral\b", re.I)
+
+
+def _negated(sent, start, end):
+    """Is the finding mention at sent[start:end] inside a negation's scope?"""
+    before = TOKEN.findall(sent[:start].lower())
+    for t in reversed(before):
+        if t in NEG_CUES:
+            return True
+        if t in FILLER or t in NAME_WORDS or t[0].isdigit():
+            continue
+        break
+    after = TOKEN.findall(sent[end:].lower())
+    for k, t in enumerate(after):
+        if t in NEG_CUES:
+            return k + 1 < len(after) and after[k + 1] in POST_PRED
+        if t in FILLER or t in NAME_WORDS or t[0].isdigit():
+            continue
+        break
+    return False
+
+
+def _clauses(sent):
+    return [c.strip() for c in re.split(r"[,;:()]|\bbut\b|\bso\b", sent) if c.strip()]
+
+
 def verify(note, f):
+    problems = []
+    ss = _sentences(note)
+    words = len(note.split())
+    if words > 120:
+        problems.append(f"too long ({words} words)")
+
+    # R1 referral, per clause: a clause recommending (or declining) referral must match the decision.
+    pos = neg = 0
+    for s in ss:
+        for c in _clauses(REFER_THRESHOLD.sub(" ", s)):
+            if re.search(r"\brefer\w*", c, re.I):
+                if NEGATION.search(c):
+                    neg += 1
+                else:
+                    pos += 1
+    if f["refer"] and not pos:
+        problems.append("missing referral recommendation")
+    if f["refer"] and neg:
+        problems.append("declines referral but model recommends it")
+    if not f["refer"] and pos:
+        problems.append("recommends referral but model did not")
+    if not f["refer"] and not neg:
+        problems.append("missing no-referral statement")
+
+    # R2 findings: each flagged finding stated positively at least once; unflagged ones only negated.
+    for x in f["findings"]:
+        states = [_negated(s, m.start(), m.end()) for s in ss for r in SYN[x["label"]] for m in r.finditer(s)]
+        if x["flagged"] and not any(not n for n in states):
+            problems.append(f"flagged {x['label']} not reported")
+        if not x["flagged"] and any(not n for n in states):
+            problems.append(f"unflagged {x['label']} reported as present")
+
+    # R3 regions: only regions of flagged findings, in that finding's sentence; no other location words.
+    flagged_regions = {x["region"] for x in f["findings"] if x["flagged"] and x["region"]}
+    for s in ss:
+        low = s.lower()
+        for r in REGIONS:
+            if r not in low:
+                continue
+            owners = [x for x in f["findings"] if x["flagged"] and x["region"] == r and _mentions(s, x["label"])]
+            if r not in flagged_regions or not owners:
+                problems.append(f'region "{r}" not supported')
+            low = low.replace(r, " ")
+        loc = LOCATION.search(RIGHT_AT.sub(" ", low))
+        if loc:
+            problems.append(f'location "{loc.group(0)}" not from model')
+
+    # R4 numbers: every number must be a model score or threshold (integers and percentages included).
+    allowed = [f["any_score"], f["refer_threshold"]] + [v for x in f["findings"] for v in (x["p"], x["thr"])]
+    for m in re.finditer(r"(?<![\w.])(\d+(?:\.\d+)?|\.\d+)(\s?%)?", note):
+        v = float(m.group(1)) / (100 if m.group(2) else 1)
+        if not any(abs(a - v) <= 0.011 for a in allowed):
+            problems.append(f"number {m.group(0).strip()} not from model")
+
+    # R5 conditions outside the five screened; R6 reassurance, treatment or certainty language.
+    fb = FORBIDDEN.search(note)
+    if fb:
+        problems.append(f'mentions "{fb.group(0)}", which the model does not assess')
+    dn = DENY.search(DENY_OK.sub(" ", note))
+    if dn:
+        problems.append(f'"{dn.group(0)}" is not supported by the model output')
+    return {"ok": not problems, "problems": problems}
+
+
+def verify_v1(note, f):
+    """Original verifier, kept only to report how the hardening changed verdicts."""
     problems = []
     ss = _sentences(note)
     words = len(note.split())
