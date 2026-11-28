@@ -5,6 +5,7 @@ eval/splits/
 *.png
 !docs/**/*.png
 !app/**/*.png
+!app/samples/*.jpg
 
 checkpoints/
 experiments/last_dev_errors.csv
