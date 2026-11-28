@@ -47,7 +47,7 @@
     <!-- Error state -->
     <section id="view-error" class="view" hidden>
       <div class="card error">
-        <h2>Couldn't read that image</h2>
+        <h2 id="error-title">Couldn't read that image</h2>
         <p id="error-text" class="muted">Try a JPEG or PNG of a frontal chest X-ray.</p>
       </div>
     </section>
@@ -94,7 +94,7 @@
       <p>A MobileNetV3 classifier (~17 MB) trained on CheXpert, running offline in your browser.</p>
       <p id="about-metrics" class="muted"></p>
       <ul class="muted">
-        <li>The referral threshold errs toward referring: it was set to catch 95% of studies with any of the 5 findings on the development data, and caught 92% on the radiologist-read test.</li>
+        <li>The referral threshold errs toward referring: it was set to catch 95% of studies with any of the 5 findings on the development data, and caught 92% on the radiologist-labelled CheXpert validation set.</li>
         <li>Trained on films from one US hospital. Not tested on phone photos of films, children or other populations; expect lower accuracy there.</li>
         <li>R and L markers assume a standard frontal film (the patient's right on the image's left).</li>
       </ul>

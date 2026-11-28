@@ -1,0 +1,22 @@
+[
+ {
+  "name": "Normal PA film",
+  "file": "normal-pa.jpg"
+ },
+ {
+  "name": "Enlarged heart",
+  "file": "cardiomegaly.jpg"
+ },
+ {
+  "name": "Heart failure",
+  "file": "heart-failure.jpg"
+ },
+ {
+  "name": "Pleural effusion",
+  "file": "left-effusion.jpg"
+ },
+ {
+  "name": "Lateral view (not supported)",
+  "file": "lateral-view.jpg"
+ }
+]

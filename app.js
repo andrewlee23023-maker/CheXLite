@@ -1,4 +1,5 @@
 import { buildFacts, templateNote, verify } from "./note.js";
+import { imageToInput, decodeImage } from "./preprocess.js";
 
 const $ = (id) => document.getElementById(id);
 const views = ["empty", "busy", "error", "result"];
@@ -58,52 +59,50 @@ async function loadSamples() {
   } catch { /* no samples bundled */ }
 }
 
-// Downscale in halving steps to approximate PIL's antialiased resize used in training.
-function resizeTo(src, w, h) {
-  let cur = src, cw = src.width, ch = src.height;
-  while (cw / 2 >= w && ch / 2 >= h) {
-    const c = new OffscreenCanvas(Math.round(cw / 2), Math.round(ch / 2));
-    const g = c.getContext("2d");
-    g.imageSmoothingQuality = "high";
-    g.drawImage(cur, 0, 0, c.width, c.height);
-    cur = c; cw = c.width; ch = c.height;
-  }
-  const out = new OffscreenCanvas(w, h);
-  const g = out.getContext("2d");
-  g.imageSmoothingQuality = "high";
-  g.drawImage(cur, 0, 0, w, h);
-  return out;
-}
-
-// Same preprocessing as training: grayscale -> 3 channels, stretch to SxS, ImageNet normalize.
-function toTensor(bitmap) {
+// Same preprocessing as training, pixel for pixel (see preprocess.js).
+const toTensor = (bitmap) => {
   const s = meta.img_size;
-  const d = resizeTo(bitmap, s, s).getContext("2d").getImageData(0, 0, s, s).data;
-  const x = new Float32Array(3 * s * s);
-  for (let i = 0; i < s * s; i++) {
-    const l = Math.round(0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2]) / 255;
-    for (let c = 0; c < 3; c++) x[c * s * s + i] = (l - meta.mean[c]) / meta.std[c];
-  }
-  return new ort.Tensor("float32", x, [1, 3, s, s]);
-}
+  return new ort.Tensor("float32", imageToInput(bitmap, meta), [1, 3, s, s]);
+};
 
 async function analyze(file) {
   if (!session) return;
   show("busy");
   $("pick-text").textContent = "Check another X-ray";
   try {
-    const bitmap = await createImageBitmap(file);
+    const bitmap = await decodeImage(file);
     const t0 = performance.now();
     const out = await session.run({ image: toTensor(bitmap) });
     const ms = Math.round(performance.now() - t0);
+    const why = gateFailure(out);
+    if (why) {                                        // not what the classifier was built for: no result
+      current = null;
+      $("error-title").textContent = "This doesn't look like a frontal chest X-ray";
+      $("error-text").textContent = `${why} ChexLite only reads frontal (PA or AP) chest films, so no result is shown. If this is a frontal chest film, have a radiologist read it.`;
+      setStatus("Ready · works offline", "ready");
+      show("error");
+      return;
+    }
     const facts = buildFacts(out.probs.data, out.cams.data, meta);
     current = { bitmap, cams: out.cams.data, facts, ms };
     render();
   } catch (e) {
     console.error(e);
+    $("error-title").textContent = "Couldn't read that image";
     $("error-text").textContent = "Try a JPEG or PNG of a frontal chest X-ray.";
+    setStatus("Ready · works offline", "ready");
     show("error");
   }
+}
+
+// Input gate (export/input_gate.py): two small heads on the classifier's own features, baked into the
+// ONNX graph. Thresholds were set on dev frontal films; see experiments_results/input_gate.json.
+function gateFailure(out) {
+  const g = meta.input_gate;
+  if (!g || !out.gate_logit || !out.ood) return null;
+  if (out.gate_logit.data[0] < g.gate_logit_min) return "It looks like a lateral view or a non-chest image.";
+  if (out.ood.data[0] > g.ood_max) return "It is unlike the chest films the model was trained on.";
+  return null;
 }
 
 function render() {
@@ -132,13 +131,25 @@ function render() {
     c.type = "button"; c.className = "chip"; c.setAttribute("role", "radio");
     c.textContent = f.name;
     c.setAttribute("aria-checked", i === 0 ? "true" : "false");
+    c.tabIndex = i === 0 ? 0 : -1;                 // roving tabindex (ARIA radiogroup pattern)
     c.onclick = () => {
-      chips.querySelectorAll(".chip").forEach((x) => x.setAttribute("aria-checked", "false"));
+      chips.querySelectorAll(".chip").forEach((x) => { x.setAttribute("aria-checked", "false"); x.tabIndex = -1; });
       c.setAttribute("aria-checked", "true");
+      c.tabIndex = 0;
       drawHeat(meta.labels.indexOf(f.label));
     };
     chips.append(c);
   });
+  chips.onkeydown = (e) => {
+    const all = [...chips.querySelectorAll(".chip")];
+    const k = all.indexOf(document.activeElement);
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (k < 0 || !step) return;
+    e.preventDefault();
+    const next = all[(k + step + all.length) % all.length];
+    next.focus();
+    next.click();
+  };
   drawHeat(meta.labels.indexOf(order[0].label));
 
   const ul = $("findings");
@@ -152,8 +163,11 @@ function render() {
       <div class="bar ${f.flagged ? "on" : ""}" role="img"><i style="width:${pos.toFixed(1)}%"></i></div>
       <div class="f-meta"></div>`;
     li.querySelector(".f-name").textContent = f.name;
-    li.querySelector(".bar").setAttribute("aria-label", `${f.name}: score ${f.p.toFixed(2)}, threshold ${f.thr.toFixed(2)}`);
-    li.querySelector(".f-meta").textContent = `Score ${f.p.toFixed(2)} · threshold ${f.thr.toFixed(2)}${f.flagged && f.region ? ` · ${f.region}` : ""}`;
+    // Small thresholds (e.g. consolidation 0.054) need 3 decimals, or "0.05 vs 0.05" hides which side it is on.
+    const d = f.thr_raw < 0.1 ? 3 : 2;
+    const sc = f.p_raw.toFixed(d), th = f.thr_raw.toFixed(d);
+    li.querySelector(".bar").setAttribute("aria-label", `${f.name}: score ${sc}, threshold ${th}`);
+    li.querySelector(".f-meta").textContent = `Score ${sc} · threshold ${th}${f.flagged && f.region ? ` · ${f.region}` : ""}`;
     ul.append(li);
   }
 
@@ -175,12 +189,26 @@ async function renderNote(facts) {
   badge.className = "badge";
   const btn = $("ai-note-btn");
   btn.hidden = aiEnabled();
-  btn.onclick = () => {
+  btn.onclick = async () => {
     try { localStorage.setItem(AI_KEY, "on"); } catch { /* private mode: enable for this session only */ }
     btn.hidden = true;
+    await checkStorage();
     aiNote(facts, true);
   };
   if (aiEnabled()) aiNote(facts, false);
+}
+
+// The note model (~170 MB) is cached for offline use; ask for persistent storage and warn if space is short.
+async function checkStorage() {
+  try {
+    await navigator.storage?.persist?.();
+    const est = await navigator.storage?.estimate?.();
+    if (est && est.quota - est.usage < 400e6) {
+      const s = $("ai-note-status");
+      s.hidden = false;
+      s.textContent = "Low browser storage: the note model may not stay cached for offline use.";
+    }
+  } catch { /* storage API unavailable */ }
 }
 
 // The on-device LLM note is optional and opt-in: shown only if the verifier passes, else the template stays.
@@ -202,7 +230,7 @@ async function aiNote(facts, firstTime) {
     if (seq !== noteSeq) return;   // a newer image was analyzed meanwhile
     const v = verify(text, facts);
     if (v.ok) {
-      $("note").textContent = text;
+      $("note").textContent = text.replace(/\bthe (both \w+ zones)\b/gi, "$1");   // grammar only, after verify
       badge.textContent = "AI note · checked against model output";
       badge.className = "badge verified";
       status.hidden = true;
@@ -212,6 +240,7 @@ async function aiNote(facts, firstTime) {
     }
   } catch (e) {
     console.warn("LLM unavailable:", e);
+    if (seq !== noteSeq) return;   // the failure belongs to an earlier image
     status.hidden = false;
     status.textContent = "AI note unavailable, so the template is shown.";
   }
