@@ -23,7 +23,7 @@ from peft import LoraConfig, get_peft_model
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from make_pairs import sample_facts
-from note_rules import facts_to_prompt, verify
+from note_rules import facts_to_prompt, verify_v2 as verify
 
 HERE = Path(__file__).resolve().parent
 

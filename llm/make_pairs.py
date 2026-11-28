@@ -12,7 +12,7 @@ import json
 import random
 from pathlib import Path
 
-from note_rules import DISPLAY, LABELS, REGIONS, facts_to_prompt, fmt2, r2, verify
+from note_rules import DISPLAY, LABELS, REGIONS, facts_to_prompt, fmt2, r2, verify_v2 as verify
 
 HERE = Path(__file__).resolve().parent
 META = json.loads((HERE.parent / "app" / "model" / "meta.json").read_text())

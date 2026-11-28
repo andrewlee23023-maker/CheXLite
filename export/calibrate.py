@@ -3,10 +3,11 @@
   * referral threshold: "any finding" score (max of 5 probs) at the target sensitivity
   * per-finding flag thresholds: each finding at --flag-target sensitivity (lower than the referral
     target, because flags only guide where to look; at 95% per finding nearly everything is flagged)
-Per the eval protocol, final thresholds come from the radiologist-labelled VALID split, run by a
-human. `--split dev` gives provisional thresholds for development.
+Thresholds are chosen on the DEV split only, before valid is scored. Valid (radiologist labels) is
+used once, by export/final_valid.py, to evaluate these thresholds unchanged; it is never used to choose
+them, so this script does not accept it.
 
-    python export/calibrate.py --split dev --ckpt ../chexlite/checkpoints/best.pt
+    python export/calibrate.py --split dev --ckpt ../chexlite/checkpoints/final.pt
 """
 import argparse
 import json
@@ -32,8 +33,8 @@ def thr_at_sens(y, s, target):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--split", choices=["dev", "valid"], required=True)
-    ap.add_argument("--ckpt", default=str(MAIN / "checkpoints" / "best.pt"))
+    ap.add_argument("--split", choices=["dev"], default="dev", help="calibration split (dev only)")
+    ap.add_argument("--ckpt", default=str(MAIN / "checkpoints" / "final.pt"))
     ap.add_argument("--target", type=float, default=0.95, help="referral sensitivity")
     ap.add_argument("--flag-target", type=float, default=0.80, help="per-finding flag sensitivity")
     a = ap.parse_args()
@@ -64,7 +65,7 @@ def main():
     meta_path.parent.mkdir(parents=True, exist_ok=True)
     meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
     meta.update({"flag_thresholds": per, "refer_threshold": refer, "target_sensitivity": a.target, "flag_target_sensitivity": a.flag_target,
-                 "threshold_source": a.split if a.split == "valid" else "dev (provisional)"})
+                 "threshold_source": a.split})
     meta_path.write_text(json.dumps(meta, indent=2))
     print(json.dumps({"refer_threshold": refer, "flag_thresholds": per, "source": a.split}, indent=2))
 

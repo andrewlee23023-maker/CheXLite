@@ -1,4 +1,4 @@
-"""Python twin of app/note.js: template note, prompt format and faithfulness verifier.
+"""Python twin of app/note.js: template note, prompt format and faithfulness verifier (verify = v3, allow-list).
 llm/test_parity.mjs checks both implementations against llm/rule_vectors.json."""
 import math
 import re
@@ -119,7 +119,8 @@ def _mentions(s, label):
     return any(r.search(s) for r in SYN[label])
 
 
-# ---- verifier v2 (hardened after an external review; v1 kept below as verify_v1 for comparison) ----
+# ---- verifier v2: deny-list rules. Superseded by the allow-list verify() at the end of this file; kept as
+# verify_v2 because the training-time scripts used it, and for comparison. v1 is kept as verify_v1. ----
 # Words that may sit between a negation cue and a finding name ("the model did not flag X or Y",
 # "No flag for X, Y or Z", "Not flagged: X, Y"), or between a finding and a trailing negation
 # ("X and Y were not flagged"). Anything else ends the negation's scope.
@@ -171,7 +172,7 @@ def _clauses(sent):
     return [c.strip() for c in re.split(r"[,;:()]|\bbut\b|\bso\b", sent) if c.strip()]
 
 
-def verify(note, f):
+def verify_v2(note, f):
     problems = []
     ss = _sentences(note)
     words = len(note.split())
@@ -283,4 +284,122 @@ def verify_v1(note, f):
     fb = FORBIDDEN.search(note)
     if fb:
         problems.append(f'mentions "{fb.group(0)}", which the model does not assess')
+    return {"ok": not problems, "problems": problems}
+
+
+# ---- verifier v3, the app's verifier: an ALLOW-LIST. Twin of verify() in app/note.js. ----
+# Every sentence must match one of these patterns in full, or the note is rejected; the slots are then
+# checked against the facts. {F} = one finding name, {FL} = a list of names, {N} = a number,
+# {R} = a region name (optionally after "the"). Slot names are listed in order of appearance.
+# Built from the sentences the note models write on DEV cases (llm/runs/gemma270m-qat/targets.jsonl)
+# plus the template's own sentences.
+SENTENCE_PATTERNS = [
+    # referral = yes
+    ["refer_yes", r"Refer to a radiologist: the screening score is above the referral threshold\.", []],
+    ["refer_yes", r"Refer to a radiologist\.", []],
+    ["refer_yes", r"Referral to a radiologist is recommended \(overall score {N} vs threshold {N}\)\.", ["any", "rthr"]],
+    ["refer_combined", r"None of the five findings crossed its own threshold, yet the combined score is high enough that a specialist read is advised\.", []],
+    ["refer_combined", r"No single finding passed its own threshold, but the combined score did, so a radiologist read is still advised\.", []],
+    # referral = no
+    ["refer_no_some", r"No referral suggested: the overall score is below the referral threshold, but some areas are worth a closer look\.", []],
+    ["refer_no_none", r"No referral suggested: no finding passed the screening threshold\.", []],
+    ["refer_no", r"No referral suggested\.", []],
+    ["refer_no", r"Referral is not suggested\.", []],
+    ["refer_no", r"Referral is not suggested: the overall score {N} is below the threshold of {N}\.", ["any", "rthr"]],
+    ["refer_no_some", r"Referral is not suggested by the overall score \({N} vs {N}\), but review the highlighted areas\.", ["any", "rthr"]],
+    ["refer_no", r"Referral to a radiologist is not suggested for this film\.", []],
+    # one flagged finding
+    ["flag", r"{F} flagged \(score {N}\)(?:: check {R})?\.", ["f", "p", "r"]],
+    ["flag", r"{F} is flagged with a score of {N}(?:; look closely at {R})?\.", ["f", "p", "r"]],
+    ["flag", r"(?:Possible )?{F} was flagged(?:(?:;|, so) (?:please )?check {R})?\.", ["f", "r"]],
+    ["flag", r"The model flags {F} in {R} \(score {N}\)\.", ["f", "r", "p"]],
+    # findings not flagged
+    ["clear", r"Not flagged: {FL}\.", ["fl"]],
+    ["clear", r"No flag for {FL}\.", ["fl"]],
+    ["clear", r"The model did not flag {FL}\.", ["fl"]],
+    ["clear", r"{FL} (?:were|was) not flagged\.", ["fl"]],
+    # disclaimers
+    ["info", r"This screens for five findings only\.", []],
+    ["info", r"It is not a diagnosis and does not replace clinical judgment\.", []],
+    ["info", r"This tool only screens for five findings and is not a diagnosis; use clinical judgment\.", []],
+    ["info", r"Screening aid only, limited to five findings: it does not replace clinical judgment\.", []],
+    ["info", r"This is a screening aid only\.", []],
+    ["info", r"This is a screening aid, not a diagnosis\.", []],
+    ["info", r"This does not rule out disease\.", []],
+]
+_NAME_TO_LABEL = {DISPLAY[l].lower(): l for l in LABELS}
+_F = "(?:" + "|".join(_NAME_TO_LABEL) + ")"
+_SLOT = {"{FL}": f"({_F}(?:(?:,? (?:and|or) |, ){_F})*)", "{F}": f"({_F})", "{N}": r"(\d+(?:\.\d+)?|\.\d+)",
+         "{R}": "(?:the )?(" + "|".join(REGIONS) + ")"}
+_COMPILED = []
+for _kind, _pat, _slots in SENTENCE_PATTERNS:
+    _src = _pat
+    for _k, _v in _SLOT.items():
+        _src = _src.replace(_k, _v)
+    _COMPILED.append((_kind, re.compile("^" + _src + "$", re.I), _slots))
+_F_RE = re.compile(_F, re.I)
+TOL = 0.006   # notes copy the 2-decimal values shown in the prompt
+
+
+def verify(note, f):
+    problems = []
+    ss = _sentences(note)
+    words = len(note.split())
+    if words > 120:
+        problems.append(f"too long ({words} words)")
+    by_label = {x["label"]: x for x in f["findings"]}
+    n_flagged = sum(1 for x in f["findings"] if x["flagged"])
+    yes = no = 0
+    stated = set()
+    for s in ss:
+        hit = None
+        for kind, rx, slots in _COMPILED:
+            m = rx.match(s)
+            if m:
+                hit = (kind, dict(zip(slots, m.groups())))
+                break
+        if hit is None:
+            problems.append(f'sentence outside the allowed note grammar: "{s}"')
+            continue
+        kind, g = hit
+        if g.get("any") is not None and abs(float(g["any"]) - f["any_score"]) > TOL:
+            problems.append(f"overall score {g['any']} not from model")
+        if g.get("rthr") is not None and abs(float(g["rthr"]) - f["refer_threshold"]) > TOL:
+            problems.append(f"referral threshold {g['rthr']} not from model")
+        if kind in ("refer_yes", "refer_combined"):
+            yes += 1
+            if kind == "refer_combined" and n_flagged:
+                problems.append("says no finding passed its threshold, but one did")
+        elif kind.startswith("refer_no"):
+            no += 1
+            if kind == "refer_no_some" and not n_flagged:
+                problems.append("points to flagged areas, but nothing was flagged")
+            if kind == "refer_no_none" and n_flagged:
+                problems.append("says no finding passed its threshold, but one did")
+        elif kind == "flag":
+            x = by_label[_NAME_TO_LABEL[g["f"].lower()]]
+            if not x["flagged"]:
+                problems.append(f"unflagged {x['label']} reported as flagged")
+                continue
+            stated.add(x["label"])
+            if g.get("p") is not None and abs(float(g["p"]) - x["p"]) > TOL:
+                problems.append(f"{x['label']} score {g['p']} not from model")
+            if g.get("r") is not None and (x["region"] or "").lower() != g["r"].lower():
+                problems.append(f'region "{g["r"].lower()}" not reported for {x["label"]}')
+        elif kind == "clear":
+            for name in _F_RE.findall(g["fl"]):
+                l = _NAME_TO_LABEL[name.lower()]
+                if by_label[l]["flagged"]:
+                    problems.append(f"flagged {l} listed as not flagged")
+    if f["refer"] and not yes:
+        problems.append("missing referral recommendation")
+    if f["refer"] and no:
+        problems.append("declines referral but model recommends it")
+    if not f["refer"] and yes:
+        problems.append("recommends referral but model did not")
+    if not f["refer"] and not no:
+        problems.append("missing no-referral statement")
+    for x in f["findings"]:
+        if x["flagged"] and x["label"] not in stated:
+            problems.append(f"flagged {x['label']} not reported")
     return {"ok": not problems, "problems": problems}

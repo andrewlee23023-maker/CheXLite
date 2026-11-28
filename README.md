@@ -22,10 +22,13 @@ the image model is 17 MB and runs on the CPU in the browser.
 **Try it:** [live demo](https://andrewlee23023-maker.github.io/CheXLite/) · sample films:
 [normal](https://andrewlee23023-maker.github.io/CheXLite/?img=samples/normal-pa.jpg),
 [enlarged heart](https://andrewlee23023-maker.github.io/CheXLite/?img=samples/cardiomegaly.jpg),
-[heart failure](https://andrewlee23023-maker.github.io/CheXLite/?img=samples/heart-failure.jpg),
+[edema + enlarged heart](https://andrewlee23023-maker.github.io/CheXLite/?img=samples/heart-failure.jpg),
 [pleural effusion](https://andrewlee23023-maker.github.io/CheXLite/?img=samples/left-effusion.jpg),
 [lateral view (rejected)](https://andrewlee23023-maker.github.io/CheXLite/?img=samples/lateral-view.jpg).
 The samples are openly licensed films from Wikimedia Commons, not CheXpert (`app/samples/ATTRIBUTION.md`).
+On the pleural effusion sample the score is right (0.97) but the heatmap and region name point to the
+central middle chest, not the left base where the effusion is. The app says so in a caption under that
+sample rather than hiding it: heatmaps are coarse pointers, not outlines.
 
 0. **Input check:** if the image doesn't look like a frontal chest X-ray (a lateral view, another body
    part, a photo, a blank image), the app says so and shows no result.
@@ -89,10 +92,10 @@ for the same config at the loop budget.
 **Note model.** Gemma 3 270M (instruction-tuned), LoRA fine-tuned to write a note from the classifier's
 structured output only (scores, thresholds, refer decision, region names). It never sees the image.
 - *Training data:* 3,000 template and paraphrase notes, plus 1,454 Claude (Opus) notes from 1,500
-  requested. All were filtered by the same verifier the app uses (Claude's pass rate was 96.9%,
+  requested. All were filtered by the verifier the app used at the time (Claude's pass rate was 96.9%,
   costing $3.71).
 - *SFT:* 2 epochs, loss on note tokens only. Validation loss went from 3.97 to 0.23.
-- *GRPO:* on top of SFT. The reward is the verifier (+1 for pass, −0.25 per violated rule), with a
+- *GRPO:* on top of SFT. The reward is the verifier of the time (+1 for pass, −0.25 per violated rule), with a
   KL penalty against the SFT model. Prompts come from a rebalanced synthetic sampler covering the cases
   SFT got wrong: 4–5 flags, and flagged but not referred.
 - *Quantization-aware fine-tuning:* LoRA trained through the exact 4-bit rounding of the export, on the
@@ -102,34 +105,51 @@ structured output only (scores, thresholds, refer decision, region names). It ne
   note model was trained on, at full precision (see below). Files are under 90 MB so GitHub Pages can serve them.
   It runs in transformers.js on WebGPU when available, otherwise multithreaded WASM.
 
-**Faithfulness verifier** (`app/note.js`, twin in `llm/note_rules.py`; the two agree on all 4,702
-test vectors in `llm/rule_vectors.json`). A note passes only if:
-- every clause that recommends or declines referral matches the decision (checked clause by clause, so
-  "Refer now, nothing can wait" is a referral, and "referral threshold" is not a referral statement);
-- every flagged finding is stated positively, and unflagged findings appear only inside a negation's
-  scope: right after "no / not / did not flag" (across a list of finding names) or before "was not
-  flagged". A "not" elsewhere in the sentence does not count;
-- region names are those of flagged findings, in that finding's sentence, and no other location words
-  appear (left, right, base, apex, lobe, hilum, …);
-- every number, integers and percentages included, is a score or threshold from the model output;
-- it names nothing outside the five findings, and uses no reassurance ("normal", "healthy", "discharge"),
-  treatment ("start", "antibiotics", "diuretics") or certainty language ("likely", "confirmed", "heart
-  failure", "urgent"), apart from a few exact disclaimer phrases;
-- it has at most 120 words.
+**Faithfulness verifier, version 3: an allow-list** (`app/note.js`, twin in `llm/note_rules.py`; the two
+agree on all 4,714 test vectors in `llm/rule_vectors.json`, checked in CI). The notes are formulaic, so
+instead of listing what a note must not say, the verifier lists the only sentences it may say: 27 sentence
+patterns (`SENTENCE_PATTERNS`) covering the referral sentence, `<finding> flagged (score N): check <region>`
+and its variants, the not-flagged list, and the disclaimers. They were built from the sentences the note
+model writes on dev cases plus the template's own. A note passes only if:
+- **every sentence matches a pattern in full.** Any other sentence, however it is worded, fails the note;
+- each slot matches the model output: a finding in a "flagged" sentence was flagged, with its own score and
+  its own region; every finding in a "not flagged" list was not flagged; the overall score and referral
+  threshold are the real ones;
+- the referral sentences agree with the decision (and "none of the findings crossed its threshold" or
+  "review the highlighted areas" only appear when that is true);
+- every flagged finding is reported, and the note has at most 120 words.
 
-Version 2 of these rules came from an external review that fed version 1 hand-written unsafe notes; six
-of them passed and one correct note failed. All of those, plus extra probes, are now test vectors with
-fixed expected verdicts (`llm/adversarial_notes.py`). On notes the shipped model actually writes for dev
-cases, version 2 rejects nothing that version 1 accepted (290/300 and 388/400 both ways), and the same
-holds on the held-out set, scored once with the new rules (381/400 both ways; `llm/score_shipped.py`). On
-deliberately corrupted notes it catches 100% of most corruption types, 93% of changed scores and 95% of
-wrong percentages (the rest happen to equal another real score or threshold).
+**A second safety layer: the output vocabulary.** The shipped note model can only emit the 453 tokens kept
+in its output layer (`restrict_lm_head` in `llm/export_browser.py`; every other token is set to -1e9). Of 16
+unsafe notes an external reviewer wrote to get past version 2, 9 cannot be produced at all ("clearly",
+"congestion", "artifact", "large", "centimetres", "worry", …). The other 7 can, and version 2 passed them;
+version 3 rejects all 7 ("The model did not flag edema, which is present", "Refer to a radiologist only if
+symptoms persist", "This finding is not important", …).
+
+How the rules got here. Version 1 was a deny-list; a first external review got six unsafe notes past it.
+Version 2 hardened the deny-list (negation scope, location and number checks, banned words); a second review
+got the 7 notes above past it. Every one of those notes is now a test vector with a fixed expected verdict
+(`llm/adversarial_notes.py`). Version 2 is kept as `verify_v2`, because the training scripts (SFT data
+filter, GRPO reward, QAT targets) used it.
+
+What the switch cost and caught:
+- *Held-out 400, shipped model* (scored once from the saved notes, `llm/score_shipped.py`): 381/400 under
+  versions 1, 2 and 3 alike; no verdict changed.
+- *Dev, full-precision model, 1,197 notes*: version 2 passed 1,196, version 3 passes 1,179. All 17 it
+  newly rejects quote the wrong referral threshold (atelectasis's 0.27 instead of 0.29), an error version 2
+  missed because 0.27 is a real number from the model output.
+- *Corrupted template notes* (changed referral, invented or dropped finding, changed score, wrong region,
+  extra condition, percentage, reassurance, treatment, extra numbers, anatomy words): 100% caught for every
+  type (version 2: 93% of changed scores, 95% of wrong percentages).
+- *The cost:* the grammar fits this model's phrasing. Correct notes in other styles now fail: 53/300
+  synthetic paraphrases and 0/400 Claude-written training notes pass. In the app that just means the
+  template is shown. A retrained note model would need its sentences added to the list.
 
 ## Evaluation
 | Set | Labels | Size | Used for |
 |---|---|---|---|
 | dev (5% of CheXpert train patients, seed 1337, patient-level split) | NLP-extracted | 11,224 images / 3,227 patients | experiment loop, provisional thresholds |
-| CheXpert valid | 3-radiologist majority | 234 images (200 studies) | final numbers only, **run once** (`export/final_valid.py`) |
+| CheXpert valid | 3-radiologist majority | 234 images (200 studies) | final numbers only (`export/final_valid.py`) |
 | CheXlocalize test | radiologist consensus | 500 | not used: we did not obtain the test set in time |
 
 - **Primary metric:** mean AUROC over the 5 findings, study level, with a bootstrap 95% CI.
@@ -137,9 +157,9 @@ wrong percentages (the rest happen to equal another real score or threshold).
   referral rate, specificity and **missed studies per 1,000**. The harm that matters most is a positive
   study that is not referred.
 - **No peeking:** every threshold the app ships (referral and the 5 flag thresholds) was chosen on dev
-  before valid was scored, then applied to valid unchanged. Valid was predicted exactly once.
+  before valid was scored, then applied to valid unchanged. Valid was first scored once, after all development (2026-11-24). It was re-run once on 2026-11-28 after review fixes that did not touch the classifier or thresholds (dev-only calibration, verifier, UI); every metric was identical. Both runs are logged in the main checkout's `experiments/valid_runs.log` (not tracked).
 
-**Final results, CheXpert valid** (200 studies, 128 with at least one finding; MobileNetV3, 16.9 MB ONNX):
+**Final results, CheXpert valid** (200 studies, 128 with at least one finding; MobileNetV3, 17.1 MB ONNX including the input gate):
 
 | | Value [95% CI] |
 |---|---|
@@ -198,7 +218,8 @@ classifier outputs come from frontal dev images the classifier never trained on.
 | Previous ONNX: 4-bit body, 8-bit lm_head, full vocab (357 MB) | held-out 400, greedy, ONNX Runtime | 96.5% [94.2, 97.9] (386/400) |
 | Small-vocab ONNX: 4-bit body, fp32 lm_head over 453 note tokens (172 MB) | held-out 400, greedy, ONNX Runtime | 93.8% [90.9, 95.7] (375/400) |
 | **Shipped ONNX**: same, after quantization-aware fine-tuning (172 MB) | held-out 400, greedy, ONNX Runtime | **95.3% [92.7, 96.9]** (381/400) |
-| Shipped ONNX, scored with verifier version 2 (stricter, see below) | held-out 400 | **95.3%** (381/400; no note newly rejected) |
+| Shipped ONNX, scored with verifier version 2 (stricter deny-list) | held-out 400 | **95.3%** (381/400; no note newly rejected) |
+| Shipped ONNX, scored with verifier version 3 (allow-list, the app's) | held-out 400 | **95.3%** (381/400; no verdict changed) |
 
 How we got here, honestly: the SFT model's failures on the first real set were concentrated in cases the
 synthetic sampler rarely produced (4–5 flags: 25% of real outputs vs 5% of synthetic; flagged but not
@@ -269,7 +290,7 @@ reported, the verifier rejected it, and the template stayed.
 ## Limitations
 - Training labels are NLP-extracted from reports and noisy. Only the 200-study valid set has radiologist
   labels, so the final CIs are wide.
-- The final numbers are on CheXpert valid (200 studies), run once after all development. There is no
+- The final numbers are on CheXpert valid (200 studies), first scored after all development (one identical re-run, see above). There is no
   external test set, and the CIs are wide.
 - The cardiomegaly flag is weak (48% sensitivity at its threshold on valid).
 - The LLM faithfulness sets were built from the classifier's earlier (loop-budget) checkpoint. The
@@ -285,8 +306,8 @@ reported, the verifier rejected it, and the template stayed.
   which the gate now rejects). Treat the heatmap as a pointer, not evidence.
 - The LLM note adds no diagnostic information. It only rephrases the classifier output, and the
   verifier checks consistency, not clinical correctness.
-- The note model is a ~170 MB one-time download and still takes 15–50 s per note on a desktop
-  (WebGPU or 4-thread WASM), likely longer on a phone. That is why it is opt-in and never blocks the result.
+- The note model is a ~170 MB one-time download and takes about 15–60 s per note on a desktop
+  (WebGPU or 4-thread WASM; 17–58 s in an external reviewer's run on a loaded machine), likely longer on a phone. That is why it is opt-in and never blocks the result.
 
 ## Reproduce
 ```bash
@@ -294,8 +315,8 @@ pip install -r requirements.txt
 # Download CheXpert-v1.0-small (Stanford AIMI) into data/chexpert/
 python eval/split.py                          # patient-level split + eval/MANIFEST.json
 python src/train.py --full                    # final model
-python export/export_onnx.py && python export/calibrate.py --split valid
-python eval/evaluate.py --split valid
+python export/export_onnx.py && python export/calibrate.py --split dev   # thresholds come from dev only
+python export/final_valid.py                  # one-time valid evaluation of those thresholds (human-run)
 # Note model
 python llm/make_pairs.py && python llm/finetune.py && python llm/grpo.py
 python llm/real_facts.py --n 400 --seed 1 --exclude llm/data/real_facts.jsonl --out llm/data/real_facts_heldout.jsonl

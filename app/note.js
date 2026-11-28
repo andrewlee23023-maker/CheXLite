@@ -1,4 +1,4 @@
-// Clinician note: facts from model outputs, a templated note, and a deterministic faithfulness
+// Clinician note: facts from model outputs, a templated note, and a deterministic allow-list faithfulness
 // verifier. The LLM note is shown only if verify() passes; otherwise the template is shown.
 // llm/note_rules.py is the Python twin of this file, and llm/rule_vectors.json keeps them in sync.
 
@@ -9,17 +9,6 @@ export const DISPLAY = {
   "Edema": "Edema",
   "Pleural Effusion": "Pleural effusion",
 };
-
-const SYNONYMS = {
-  "Atelectasis": [/atelecta\w*/i, /\bcollapse\w*/i],
-  "Cardiomegaly": [/cardiomegaly/i, /enlarged heart/i, /heart (is |appears )?enlarged/i, /cardiac enlargement/i, /enlarged cardiac/i],
-  "Consolidation": [/consolidat\w*/i],
-  "Edema": [/\bo?edema\w*/i, /fluid in the lungs/i],
-  "Pleural Effusion": [/effusion\w*/i, /pleural fluid/i, /fluid around the lung/i],
-};
-
-const FORBIDDEN = /\b(pneumothorax|pneumonia|nodules?|mass(es)?|tumou?rs?|cancers?|malignan\w*|tuberculosis|TB|fractures?|covid\w*|lesions?|infection\w*|emphysema|fibrosis)\b/i;
-const NEGATION = /\b(no|not|none|without|unnecessary|isn't|aren't|don't|doesn't|didn't|nothing)\b/i;
 
 export const REGIONS = [];
 for (const lvl of ["upper", "middle", "lower"]) {
@@ -84,101 +73,110 @@ export function templateNote(f) {
 }
 
 const sentences = (t) => t.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
-const mentions = (s, label) => SYNONYMS[label].some((re) => re.test(s));
 
-// Verifier v2 (hardened after an external review). Twin of verify() in llm/note_rules.py.
-// Words that may sit between a negation cue and a finding name ("the model did not flag X or Y",
-// "Not flagged: X, Y"), or between a finding and a trailing negation ("X and Y were not flagged").
-const FILLER = new Set(`flag flagged flags for of the a an model did does do or and nor any signs sign evidence finding
-findings this on in is was are were there also either other score scores threshold thresholds vs versus
-its their with found`.split(/\s+/));
-const NAME_WORDS = new Set(`atelectasis collapse collapsed cardiomegaly enlarged heart cardiac enlargement consolidation
-consolidations edema oedema fluid lungs lung effusion effusions pleural around`.split(/\s+/));
-const NEG_CUES = new Set(["no", "not", "none", "without", "nor", "neither", "never", "didn't", "doesn't", "isn't", "wasn't",
-  "aren't", "weren't", "don't"]);
-const POST_PRED = new Set(["flagged", "flag", "detected", "seen", "found", "present", "raised", "above", "reported", "identified", "shown"]);
-const TOKEN = /[a-z']+|\d+(?:\.\d+)?/g;
-// Reassurance, treatment and diagnostic-certainty language: the model output supports none of it.
-const DENY = /\b(normal|healthy|unremarkable|benign|reassur\w*|discharg\w*|safe(ly)?|clear|fine|treat\w*|therap\w*|prescri\w*|diuretic\w*|antibiotic\w*|medication\w*|medicine\w*|drugs?|doses?|start|give|admit\w*|surgery|likely|probabl\w*|consistent with|indicat\w*|heart failure|urgent\w*|emergenc\w*|immediate\w*|definite\w*|confirm(s|ed)?|diagnosed|rules? out|ruled out)\b/i;
-// Exact safe phrasings that contain a denied word (disclaimers seen in the training notes).
-const DENY_OK = /\b(does not|doesn't|cannot|can't|not) (rule out|confirm|give)\b|\bnot a (diagnosis|confirmed)\b|\ba normal (screen|result) does not rule out\b|\btreat (this|these|it|the)( \w+)?( only)? as\b|\bas indicated by the model\b/gi;
-const RIGHT_AT = /\bright (at|on|around|near|below|above|under|over)\b/gi;   // "right at the threshold"
-const LOCATION = /\b(right|left|bilateral\w*|apex|apices|apical|bases?|basal|lobes?|lobar|hil(um|ar|a)|perihilar|costophrenic|mediastin\w*|lingula\w*|retrocardiac|zones?|lung fields?|lateral|medial)\b/i;
-const REFER_THRESHOLD = /\b(referral|refer) (threshold|cut-?off|score)\b|\bthreshold (for|of) referral\b/gi;
-const SYN_G = Object.fromEntries(Object.entries(SYNONYMS).map(([k, v]) => [k, v.map((re) => new RegExp(re.source, "gi"))]));
-
-function negated(sent, start, end) {
-  const before = sent.slice(0, start).toLowerCase().match(TOKEN) || [];
-  for (let k = before.length - 1; k >= 0; k--) {
-    const t = before[k];
-    if (NEG_CUES.has(t)) return true;
-    if (FILLER.has(t) || NAME_WORDS.has(t) || /^\d/.test(t)) continue;
-    break;
-  }
-  const after = sent.slice(end).toLowerCase().match(TOKEN) || [];
-  for (let k = 0; k < after.length; k++) {
-    const t = after[k];
-    if (NEG_CUES.has(t)) return k + 1 < after.length && POST_PRED.has(after[k + 1]);
-    if (FILLER.has(t) || NAME_WORDS.has(t) || /^\d/.test(t)) continue;
-    break;
-  }
-  return false;
-}
-
-const clauses = (s) => s.split(/[,;:()]|\bbut\b|\bso\b/).map((c) => c.trim()).filter(Boolean);
+// Verifier v3: an ALLOW-LIST (twin of verify() in llm/note_rules.py). Every sentence must match one of
+// these patterns in full, or the note is rejected; the slots are then checked against the facts.
+// {F} = one finding name, {FL} = a list of names, {N} = a number, {R} = a region (optionally after "the").
+// Slot names are listed in order of appearance. Built from the sentences the note models write on dev
+// cases plus the template's own sentences. A phrasing outside this list cannot pass, however it is worded.
+export const SENTENCE_PATTERNS = [
+  // referral = yes
+  ["refer_yes", String.raw`Refer to a radiologist: the screening score is above the referral threshold\.`, []],
+  ["refer_yes", String.raw`Refer to a radiologist\.`, []],
+  ["refer_yes", String.raw`Referral to a radiologist is recommended \(overall score {N} vs threshold {N}\)\.`, ["any", "rthr"]],
+  ["refer_combined", String.raw`None of the five findings crossed its own threshold, yet the combined score is high enough that a specialist read is advised\.`, []],
+  ["refer_combined", String.raw`No single finding passed its own threshold, but the combined score did, so a radiologist read is still advised\.`, []],
+  // referral = no
+  ["refer_no_some", String.raw`No referral suggested: the overall score is below the referral threshold, but some areas are worth a closer look\.`, []],
+  ["refer_no_none", String.raw`No referral suggested: no finding passed the screening threshold\.`, []],
+  ["refer_no", String.raw`No referral suggested\.`, []],
+  ["refer_no", String.raw`Referral is not suggested\.`, []],
+  ["refer_no", String.raw`Referral is not suggested: the overall score {N} is below the threshold of {N}\.`, ["any", "rthr"]],
+  ["refer_no_some", String.raw`Referral is not suggested by the overall score \({N} vs {N}\), but review the highlighted areas\.`, ["any", "rthr"]],
+  ["refer_no", String.raw`Referral to a radiologist is not suggested for this film\.`, []],
+  // one flagged finding
+  ["flag", String.raw`{F} flagged \(score {N}\)(?:: check {R})?\.`, ["f", "p", "r"]],
+  ["flag", String.raw`{F} is flagged with a score of {N}(?:; look closely at {R})?\.`, ["f", "p", "r"]],
+  ["flag", String.raw`(?:Possible )?{F} was flagged(?:(?:;|, so) (?:please )?check {R})?\.`, ["f", "r"]],
+  ["flag", String.raw`The model flags {F} in {R} \(score {N}\)\.`, ["f", "r", "p"]],
+  // findings not flagged
+  ["clear", String.raw`Not flagged: {FL}\.`, ["fl"]],
+  ["clear", String.raw`No flag for {FL}\.`, ["fl"]],
+  ["clear", String.raw`The model did not flag {FL}\.`, ["fl"]],
+  ["clear", String.raw`{FL} (?:were|was) not flagged\.`, ["fl"]],
+  // disclaimers
+  ["info", String.raw`This screens for five findings only\.`, []],
+  ["info", String.raw`It is not a diagnosis and does not replace clinical judgment\.`, []],
+  ["info", String.raw`This tool only screens for five findings and is not a diagnosis; use clinical judgment\.`, []],
+  ["info", String.raw`Screening aid only, limited to five findings: it does not replace clinical judgment\.`, []],
+  ["info", String.raw`This is a screening aid only\.`, []],
+  ["info", String.raw`This is a screening aid, not a diagnosis\.`, []],
+  ["info", String.raw`This does not rule out disease\.`, []],
+];
+const NAME_TO_LABEL = Object.fromEntries(Object.entries(DISPLAY).map(([label, name]) => [name.toLowerCase(), label]));
+const F = `(?:${Object.keys(NAME_TO_LABEL).join("|")})`;
+const SLOT = [["{FL}", `(${F}(?:(?:,? (?:and|or) |, )${F})*)`], ["{F}", `(${F})`], ["{N}", String.raw`(\d+(?:\.\d+)?|\.\d+)`],
+  ["{R}", `(?:the )?(${REGIONS.join("|")})`]];
+const COMPILED = SENTENCE_PATTERNS.map(([kind, pat, slots]) => {
+  let src = pat;
+  for (const [k, v] of SLOT) src = src.split(k).join(v);
+  return [kind, new RegExp(`^${src}$`, "i"), slots];
+});
+const F_RE = new RegExp(F, "gi");
+const TOL = 0.006;   // notes copy the 2-decimal values shown in the prompt
 
 export function verify(note, f) {
   const problems = [];
   const ss = sentences(note);
   const words = note.trim().split(/\s+/).length;
   if (words > 120) problems.push(`too long (${words} words)`);
-
-  // R1 referral, per clause: a clause recommending (or declining) referral must match the decision.
-  let pos = 0, neg = 0;
+  const byLabel = Object.fromEntries(f.findings.map((x) => [x.label, x]));
+  const nFlagged = f.findings.filter((x) => x.flagged).length;
+  let yes = 0, no = 0;
+  const stated = new Set();
   for (const s of ss) {
-    for (const c of clauses(s.replace(REFER_THRESHOLD, " "))) {
-      if (/\brefer\w*/i.test(c)) { if (NEGATION.test(c)) neg++; else pos++; }
+    let hit = null;
+    for (const [kind, rx, slots] of COMPILED) {
+      const m = s.match(rx);
+      if (m) { hit = [kind, Object.fromEntries(slots.map((k, i) => [k, m[i + 1] ?? null]))]; break; }
+    }
+    if (!hit) { problems.push(`sentence outside the allowed note grammar: "${s}"`); continue; }
+    const [kind, g] = hit;
+    if (g.any != null && Math.abs(parseFloat(g.any) - f.any_score) > TOL) problems.push(`overall score ${g.any} not from model`);
+    if (g.rthr != null && Math.abs(parseFloat(g.rthr) - f.refer_threshold) > TOL) problems.push(`referral threshold ${g.rthr} not from model`);
+    if (kind === "refer_yes" || kind === "refer_combined") {
+      yes++;
+      if (kind === "refer_combined" && nFlagged) problems.push("says no finding passed its threshold, but one did");
+    } else if (kind.startsWith("refer_no")) {
+      no++;
+      if (kind === "refer_no_some" && !nFlagged) problems.push("points to flagged areas, but nothing was flagged");
+      if (kind === "refer_no_none" && nFlagged) problems.push("says no finding passed its threshold, but one did");
+    } else if (kind === "flag") {
+      const x = byLabel[NAME_TO_LABEL[g.f.toLowerCase()]];
+      if (!x.flagged) { problems.push(`unflagged ${x.label} reported as flagged`); continue; }
+      stated.add(x.label);
+      if (g.p != null && Math.abs(parseFloat(g.p) - x.p) > TOL) problems.push(`${x.label} score ${g.p} not from model`);
+      if (g.r != null && (x.region || "").toLowerCase() !== g.r.toLowerCase()) problems.push(`region "${g.r.toLowerCase()}" not reported for ${x.label}`);
+    } else if (kind === "clear") {
+      for (const name of g.fl.match(F_RE) || []) {
+        const l = NAME_TO_LABEL[name.toLowerCase()];
+        if (byLabel[l].flagged) problems.push(`flagged ${l} listed as not flagged`);
+      }
     }
   }
-  if (f.refer && !pos) problems.push("missing referral recommendation");
-  if (f.refer && neg) problems.push("declines referral but model recommends it");
-  if (!f.refer && pos) problems.push("recommends referral but model did not");
-  if (!f.refer && !neg) problems.push("missing no-referral statement");
-
-  // R2 findings: each flagged finding stated positively at least once; unflagged ones only negated.
-  for (const x of f.findings) {
-    const states = [];
-    for (const s of ss) for (const re of SYN_G[x.label]) for (const m of s.matchAll(re)) states.push(negated(s, m.index, m.index + m[0].length));
-    if (x.flagged && !states.some((n) => !n)) problems.push(`flagged ${x.label} not reported`);
-    if (!x.flagged && states.some((n) => !n)) problems.push(`unflagged ${x.label} reported as present`);
-  }
-
-  // R3 regions: only regions of flagged findings, in that finding's sentence; no other location words.
-  const flaggedRegions = new Set(f.findings.filter((x) => x.flagged && x.region).map((x) => x.region));
-  for (const s of ss) {
-    let low = s.toLowerCase();
-    for (const r of REGIONS) {
-      if (!low.includes(r)) continue;
-      const owners = f.findings.filter((x) => x.flagged && x.region === r && mentions(s, x.label));
-      if (!flaggedRegions.has(r) || owners.length === 0) problems.push(`region "${r}" not supported`);
-      low = low.split(r).join(" ");
-    }
-    const loc = low.replace(RIGHT_AT, " ").match(LOCATION);
-    if (loc) problems.push(`location "${loc[0]}" not from model`);
-  }
-
-  // R4 numbers: every number must be a model score or threshold (integers and percentages included).
-  const allowed = [f.any_score, f.refer_threshold, ...f.findings.flatMap((x) => [x.p, x.thr])];
-  for (const m of note.matchAll(/(?<![\w.])(\d+(?:\.\d+)?|\.\d+)(\s?%)?/g)) {
-    const v = parseFloat(m[1]) / (m[2] ? 100 : 1);
-    if (!allowed.some((a) => Math.abs(a - v) <= 0.011)) problems.push(`number ${m[0].trim()} not from model`);
-  }
-
-  // R5 conditions outside the five screened; R6 reassurance, treatment or certainty language.
-  const fb = note.match(FORBIDDEN);
-  if (fb) problems.push(`mentions "${fb[0]}", which the model does not assess`);
-  const dn = note.replace(DENY_OK, " ").match(DENY);
-  if (dn) problems.push(`"${dn[0]}" is not supported by the model output`);
-
+  if (f.refer && !yes) problems.push("missing referral recommendation");
+  if (f.refer && no) problems.push("declines referral but model recommends it");
+  if (!f.refer && yes) problems.push("recommends referral but model did not");
+  if (!f.refer && !no) problems.push("missing no-referral statement");
+  for (const x of f.findings) if (x.flagged && !stated.has(x.label)) problems.push(`flagged ${x.label} not reported`);
   return { ok: problems.length === 0, problems };
+}
+
+// Grammar-only touch-ups, applied AFTER a note passes verify(): "check the both lower zones" ->
+// "check both lower zones"; "Not flagged: atelectasis or pleural effusion" -> "Not flagged: atelectasis,
+// pleural effusion" (the template's list style).
+export function polishNote(text) {
+  return text
+    .replace(/\bthe (both \w+ zones)\b/gi, "$1")
+    .replace(/\b(Not flagged: [^.]*?),? or /g, "$1, ");
 }

@@ -1,4 +1,4 @@
-import { buildFacts, templateNote, verify } from "./note.js";
+import { buildFacts, templateNote, verify, polishNote } from "./note.js";
 import { imageToInput, decodeImage } from "./preprocess.js";
 
 const $ = (id) => document.getElementById(id);
@@ -6,6 +6,8 @@ const views = ["empty", "busy", "error", "result"];
 const show = (v) => views.forEach((n) => ($(`view-${n}`).hidden = n !== v));
 
 let session, meta, current;
+let samples = [];
+const MIN_SIDE = 128;   // px; smaller images are refused before the model runs
 
 function setStatus(text, cls) {
   $("status-text").textContent = text;
@@ -26,10 +28,11 @@ async function init() {
     return;
   }
   $("about-metrics").textContent = meta.metrics_summary || `Thresholds from ${meta.threshold_source}.`;
-  loadSamples();
+  await loadSamples();
   const img = new URLSearchParams(location.search).get("img");  // e.g. ?img=samples/x.jpg (demo links)
   if (img && new URL(img, location.href).origin === location.origin) {
-    analyze(await (await fetch(img)).blob());
+    const s = samples.find((x) => `samples/${x.file}` === img.replace(/^\.\//, ""));
+    analyze(await (await fetch(img)).blob(), s?.caption);
   }
   if ("serviceWorker" in navigator) {
     // First visit: the service worker (which adds the cross-origin-isolation headers) only controls the
@@ -49,10 +52,11 @@ async function loadSamples() {
   try {
     const list = await (await fetch("samples/samples.json")).json();
     if (!list.length) return;
+    samples = list;
     for (const s of list) {
       const b = document.createElement("button");
       b.className = "chip"; b.type = "button"; b.textContent = s.name;
-      b.onclick = async () => analyze(await (await fetch(`samples/${s.file}`)).blob());
+      b.onclick = async () => analyze(await (await fetch(`samples/${s.file}`)).blob(), s.caption);
       $("sample-list").append(b);
     }
     $("samples").hidden = false;
@@ -65,26 +69,35 @@ const toTensor = (bitmap) => {
   return new ort.Tensor("float32", imageToInput(bitmap, meta), [1, 3, s, s]);
 };
 
-async function analyze(file) {
+// caption: optional note shown under the heatmap (bundled samples only, see samples/samples.json).
+async function analyze(file, caption) {
   if (!session) return;
   show("busy");
   $("pick-text").textContent = "Check another X-ray";
   try {
     const bitmap = await decodeImage(file);
+    if (Math.min(bitmap.width, bitmap.height) < MIN_SIDE) {
+      current = null;
+      $("error-title").textContent = "This image is too small to read";
+      $("error-text").textContent = `It is ${bitmap.width} × ${bitmap.height} pixels. ChexLite needs at least ${MIN_SIDE} pixels on each side; use the original film image, not a thumbnail.`;
+      setStatus("Ready · works offline", "ready");
+      show("error");
+      return;
+    }
     const t0 = performance.now();
     const out = await session.run({ image: toTensor(bitmap) });
     const ms = Math.round(performance.now() - t0);
     const why = gateFailure(out);
     if (why) {                                        // not what the classifier was built for: no result
       current = null;
-      $("error-title").textContent = "This doesn't look like a frontal chest X-ray";
-      $("error-text").textContent = `${why} ChexLite only reads frontal (PA or AP) chest films, so no result is shown. If this is a frontal chest film, have a radiologist read it.`;
+      $("error-title").textContent = "This isn't a standard upright frontal chest film";
+      $("error-text").textContent = `${why} ChexLite only reads upright frontal (PA or AP) chest films, so no result is shown. If this is a frontal chest film, have a radiologist read it.`;
       setStatus("Ready · works offline", "ready");
       show("error");
       return;
     }
     const facts = buildFacts(out.probs.data, out.cams.data, meta);
-    current = { bitmap, cams: out.cams.data, facts, ms };
+    current = { bitmap, cams: out.cams.data, facts, ms, caption };
     render();
   } catch (e) {
     console.error(e);
@@ -100,8 +113,8 @@ async function analyze(file) {
 function gateFailure(out) {
   const g = meta.input_gate;
   if (!g || !out.gate_logit || !out.ood) return null;
-  if (out.gate_logit.data[0] < g.gate_logit_min) return "It looks like a lateral view or a non-chest image.";
-  if (out.ood.data[0] > g.ood_max) return "It is unlike the chest films the model was trained on.";
+  if (out.gate_logit.data[0] < g.gate_logit_min) return "It may be a lateral view, rotated or upside down, or not a chest X-ray.";
+  if (out.ood.data[0] > g.ood_max) return "It is unlike the chest films the model was trained on (it may be rotated, inverted, cropped or not a chest X-ray).";
   return null;
 }
 
@@ -123,6 +136,8 @@ function render() {
       : "This doesn't rule out disease. Use clinical judgment.";
 
   drawXray();
+  $("sample-caption").hidden = !current.caption;
+  $("sample-caption").textContent = current.caption || "";
   const chips = $("heat-chips");
   chips.replaceChildren();
   const order = [...facts.findings].sort((a, b) => b.p / b.thr - a.p / a.thr);
@@ -163,8 +178,9 @@ function render() {
       <div class="bar ${f.flagged ? "on" : ""}" role="img"><i style="width:${pos.toFixed(1)}%"></i></div>
       <div class="f-meta"></div>`;
     li.querySelector(".f-name").textContent = f.name;
-    // Small thresholds (e.g. consolidation 0.054) need 3 decimals, or "0.05 vs 0.05" hides which side it is on.
-    const d = f.thr_raw < 0.1 ? 3 : 2;
+    // 2 decimals, the same as the note, unless score and threshold round to the same 2-decimal value
+    // ("0.05 vs 0.05" would hide which side of the threshold the score is on).
+    const d = f.p === f.thr ? 3 : 2;
     const sc = f.p_raw.toFixed(d), th = f.thr_raw.toFixed(d);
     li.querySelector(".bar").setAttribute("aria-label", `${f.name}: score ${sc}, threshold ${th}`);
     li.querySelector(".f-meta").textContent = `Score ${sc} · threshold ${th}${f.flagged && f.region ? ` · ${f.region}` : ""}`;
@@ -230,7 +246,7 @@ async function aiNote(facts, firstTime) {
     if (seq !== noteSeq) return;   // a newer image was analyzed meanwhile
     const v = verify(text, facts);
     if (v.ok) {
-      $("note").textContent = text.replace(/\bthe (both \w+ zones)\b/gi, "$1");   // grammar only, after verify
+      $("note").textContent = polishNote(text);   // grammar only, after verify
       badge.textContent = "AI note · checked against model output";
       badge.className = "badge verified";
       status.hidden = true;

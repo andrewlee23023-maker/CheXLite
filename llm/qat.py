@@ -28,7 +28,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 import q4sim
 from make_pairs import sample_facts
-from note_rules import facts_to_prompt, verify
+from note_rules import facts_to_prompt, verify_v2 as verify
 
 HERE = Path(__file__).resolve().parent
 

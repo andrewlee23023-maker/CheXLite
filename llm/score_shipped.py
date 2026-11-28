@@ -1,5 +1,5 @@
-"""Score the SHIPPED browser note model (app/llm-model, ONNX Runtime, greedy) on a facts file with both
-verifier versions, saving every note so later verifier changes can be re-scored without re-decoding.
+"""Score the SHIPPED browser note model (app/llm-model, ONNX Runtime, greedy) on a facts file with every
+verifier version (v1, v2 deny-list, v3 allow-list = the app's), saving every note so later verifier changes can be re-scored without re-decoding.
 
     PYTHONNOUSERSITE=1 .venv-export/Scripts/python llm/score_shipped.py --facts llm/data/real_facts_heldout.jsonl
 """
@@ -13,7 +13,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from note_rules import verify, verify_v1  # noqa: E402
+from note_rules import verify, verify_v1, verify_v2  # noqa: E402
 
 
 def decode_all(model_dir, rows):
@@ -69,12 +69,15 @@ def main():
             for n in notes:
                 fh.write(json.dumps({"note": n}) + "\n")
     v1 = [verify_v1(n, r["facts"])["ok"] for n, r in zip(notes, rows)]
-    v2 = [verify(n, r["facts"]) for n, r in zip(notes, rows)]
-    res = {"facts": name, "n": len(rows), "verifier_v1_pass": sum(v1), "verifier_v2_pass": sum(x["ok"] for x in v2),
-           "newly_rejected_by_v2": [{"note": n, "problems": x["problems"]} for n, a1, x in zip(notes, v1, v2) if a1 and not x["ok"]]}
-    out = HERE / "results" / f"shipped_{name}_verifier_v2.json"
+    v2 = [verify_v2(n, r["facts"])["ok"] for n, r in zip(notes, rows)]
+    v3 = [verify(n, r["facts"]) for n, r in zip(notes, rows)]
+    res = {"facts": name, "n": len(rows), "verifier_v1_pass": sum(v1), "verifier_v2_pass": sum(v2),
+           "verifier_v3_pass": sum(x["ok"] for x in v3),
+           "newly_rejected_by_v3": [{"note": n, "problems": x["problems"]} for n, a2, x in zip(notes, v2, v3) if a2 and not x["ok"]],
+           "newly_accepted_by_v3": [n for n, a2, x in zip(notes, v2, v3) if x["ok"] and not a2]}
+    out = HERE / "results" / f"shipped_{name}_verifier_v3.json"
     out.write_text(json.dumps(res, indent=2))
-    print(json.dumps({k: v for k, v in res.items() if k != "newly_rejected_by_v2"}), len(res["newly_rejected_by_v2"]), "newly rejected")
+    print(json.dumps({k: (len(v) if isinstance(v, list) else v) for k, v in res.items()}))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,9 @@
+{
+  "facts": "real_facts_heldout",
+  "n": 400,
+  "verifier_v1_pass": 381,
+  "verifier_v2_pass": 381,
+  "verifier_v3_pass": 381,
+  "newly_rejected_by_v3": [],
+  "newly_accepted_by_v3": []
+}

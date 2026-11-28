@@ -161,3 +161,5 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 dialog ul { padding-left: 20px; font-size: 13px; }
 
 .ai-note-btn { width: 100%; margin-top: 16px; }
+
+.sample-caption { border-left: 3px solid currentColor; padding-left: 10px; }

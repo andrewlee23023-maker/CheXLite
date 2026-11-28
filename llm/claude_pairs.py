@@ -20,7 +20,7 @@ from pathlib import Path
 import anthropic
 
 from make_pairs import sample_facts
-from note_rules import facts_to_prompt, verify
+from note_rules import facts_to_prompt, verify_v2 as verify
 
 HERE = Path(__file__).resolve().parent
 MODEL = "claude-opus-5-5"

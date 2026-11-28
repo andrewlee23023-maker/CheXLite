@@ -157,6 +157,6 @@
   },
   "model": {
     "arch": "mobilenetv3_large_100",
-    "onnx_mb": 16.9
+    "onnx_mb": 17.1
   }
 }
