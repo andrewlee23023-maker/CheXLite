@@ -8,12 +8,13 @@
   "file": "cardiomegaly.jpg"
  },
  {
-  "name": "Heart failure",
+  "name": "Edema + enlarged heart",
   "file": "heart-failure.jpg"
  },
  {
   "name": "Pleural effusion",
-  "file": "left-effusion.jpg"
+  "file": "left-effusion.jpg",
+  "caption": "About this sample: the effusion is in the patient's left lower chest, but the heatmap and the note point to the central middle chest. Heatmaps are coarse 7×7 pointers to where the model looked, not outlines of disease, so always read the whole film."
  },
  {
   "name": "Lateral view (not supported)",
