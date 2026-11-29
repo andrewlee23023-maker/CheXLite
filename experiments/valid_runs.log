@@ -1,0 +1,3 @@
+2026-11-24T11:46:54.930217 final_valid.py arch=mobilenetv3_large_100 thresholds=dev (provisional)
+2026-11-28T15:26:18.909833 final_valid.py arch=mobilenetv3_large_100 thresholds=dev
+2026-11-29T13:40:47.553976 final_valid.py arch=mobilenetv3_large_100 thresholds=dev

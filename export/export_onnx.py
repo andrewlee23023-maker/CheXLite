@@ -6,10 +6,11 @@ forward pass. Outputs are probs [1,5] and cams [1,5,h,w], with each cam normaliz
     with respect to the pooled features is  (W_cls[k] * hardswish'(z)) @ W_head, which is exact.
   * Pool -> linear heads (EfficientNet, ResNet, DenseNet, ...): Grad-CAM reduces to classic CAM.
 
-    python export/export_onnx.py --ckpt ../chexlite/checkpoints/best.pt --out app/model/chexlite.onnx
+    python export/export_onnx.py [--main PATH] [--ckpt PATH/checkpoints/best.pt] --out app/model/chexlite.onnx
 """
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +21,8 @@ import torch.nn.functional as F
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
+sys.path.insert(0, str(REPO))
+from chexlite_paths import main_root  # noqa: E402
 
 
 class CamModel(nn.Module):
@@ -57,9 +60,12 @@ def gradcam_reference(m, x, k):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ckpt", default=str(REPO.parent / "chexlite" / "checkpoints" / "best.pt"))
+    ap.add_argument("--main", default=None, help="training checkout (default: $CHEXLITE_MAIN or ../chexlite)")
+    ap.add_argument("--ckpt", default=None, help="checkpoint (default: <main>/checkpoints/best.pt)")
     ap.add_argument("--out", default=str(REPO / "app" / "model" / "chexlite.onnx"))
     a = ap.parse_args()
+    if a.ckpt is None:
+        a.ckpt = str(main_root(a.main) / "checkpoints" / "best.pt")
 
     ck = torch.load(a.ckpt, map_location="cpu", weights_only=False)
     cfg = ck["cfg"]

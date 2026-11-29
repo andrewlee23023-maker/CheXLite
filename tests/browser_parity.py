@@ -18,7 +18,10 @@ from pathlib import Path
 import numpy as np
 
 REPO = Path(__file__).resolve().parents[1]
-MAIN = REPO.parent / "chexlite"
+sys.path.insert(0, str(REPO))
+from chexlite_paths import main_root  # noqa: E402
+
+MAIN = None  # set from --main / CHEXLITE_MAIN / sibling checkout in __main__
 OUT = REPO / "tests" / "_out"
 
 
@@ -82,5 +85,7 @@ if __name__ == "__main__":
     ap.add_argument("cmd", choices=["ref", "compare"])
     ap.add_argument("--n", type=int, default=300)
     ap.add_argument("--seed", type=int, default=11)
+    ap.add_argument("--main", default=None, help="training checkout (default: $CHEXLITE_MAIN or ../chexlite)")
     a = ap.parse_args()
+    MAIN = main_root(a.main)
     ref(a.n, a.seed) if a.cmd == "ref" else compare()

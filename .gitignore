@@ -27,3 +27,6 @@ llm/runs/
 experiments/runs/
 experiments/STOP
 tests/_out/
+
+# Per-study valid scores with CheXpert labels (licensed data): never commit
+experiments_results/_local/

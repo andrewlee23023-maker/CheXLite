@@ -1,13 +1,19 @@
-"""One-time final evaluation on CheXpert VALID (3-radiologist majority labels), out of sample.
+"""Final evaluation on CheXpert VALID (3-radiologist majority labels), out of sample.
 
 Thresholds are the ones the app ships (app/model/meta.json), chosen on the dev split BEFORE valid was
-ever scored. Valid is predicted once and reported with:
+ever scored. Valid is meant to be scored rarely, only with the human's approval; every run is logged.
+It reports:
   * mean / per-label AUROC with bootstrap 95% CI (frozen eval code: eval/evaluate.py helpers)
   * the shipped referral threshold applied unchanged: sensitivity, specificity, referral rate,
     missed studies per 1,000, with Wilson CIs
   * per-finding flag sensitivity/specificity at the shipped flag thresholds
   * for comparison only: the in-sample valid threshold at 95% sensitivity (what evaluate.py reports)
-Every run appends a line to experiments/valid_runs.log in the main checkout.
+Every run appends a line to experiments/valid_runs.log in THIS repo (tracked; the audit trail).
+Per-study scores (no labels) go to experiments_results/valid_scores.csv. Labels plus scores go to
+experiments_results/_local/valid_scores_with_labels.csv (gitignored: CheXpert labels are licensed).
+
+The frozen evaluation helpers are imported from the training checkout: $CHEXLITE_MAIN, else the
+sibling ../chexlite (see chexlite_paths.py). No command-line option: set the variable if needed.
 
     python export/final_valid.py
 """
@@ -18,9 +24,13 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 REPO = Path(__file__).resolve().parents[1]
-MAIN = REPO.parent / "chexlite"
+sys.path.insert(0, str(REPO))
+from chexlite_paths import main_root  # noqa: E402
+
+MAIN = main_root()
 sys.path.insert(0, str(MAIN / "eval"))
 import evaluate as E  # noqa: E402  (frozen evaluation helpers, unmodified)
 
@@ -46,9 +56,35 @@ def op_point(y, s, t):
             "referral_rate": round((tp + fp) / n, 4), "missed_per_1000": round(1000 * fn / n, 1)}
 
 
+def write_scores(t):
+    """Per-study scores. any_finding() drops uncertain-only studies; those rows get NaN in p_any."""
+    yv = t[[f"y_{l}" for l in E.LABELS]]
+    kept = ((yv == 1).any(axis=1) | (yv == 0).all(axis=1)).to_numpy()  # same rule as E.any_finding
+    _, s_any = E.any_finding(t)
+    assert len(s_any) == kept.sum()
+    p_any = pd.Series(np.nan, index=t.index, dtype=float)
+    p_any.iloc[np.flatnonzero(kept)] = s_any
+    t = t.assign(p_any=p_any)
+
+    scores = pd.DataFrame(index=t.index)
+    scores.index.name = "study"
+    for l in E.LABELS:
+        scores[f"p_{l}"] = t[f"p_{l}"]
+    scores["p_any"] = t["p_any"]
+    scores.round(6).reset_index().to_csv(REPO / "experiments_results" / "valid_scores.csv", index=False)
+
+    local = REPO / "experiments_results" / "_local"
+    local.mkdir(parents=True, exist_ok=True)
+    labelled = t[[f"y_{l}" for l in E.LABELS]].copy()
+    pos_any = (yv == 1).any(axis=1).to_numpy()
+    labelled["y_any"] = pd.Series(np.where(kept, pos_any.astype(float), np.nan), index=t.index)
+    labelled = labelled.join(scores)
+    labelled.round(6).reset_index().to_csv(local / "valid_scores_with_labels.csv", index=False)
+
+
 def main():
     meta = json.loads((REPO / "app" / "model" / "meta.json").read_text())
-    with open(MAIN / "experiments" / "valid_runs.log", "a") as f:
+    with open(REPO / "experiments" / "valid_runs.log", "a") as f:
         f.write(f"{dt.datetime.now().isoformat()} final_valid.py arch={meta['arch']} thresholds={meta.get('threshold_source')}\n")
 
     t = E.study_table("valid")
@@ -56,6 +92,7 @@ def main():
     y, s = E.any_finding(t)
     keep = ~np.isnan(y)
     y, s = y[keep].astype(int), s[keep]
+    write_scores(t)
 
     flags = {}
     for lab in E.LABELS:

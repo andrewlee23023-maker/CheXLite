@@ -7,7 +7,9 @@ Thresholds are chosen on the DEV split only, before valid is scored. Valid (radi
 used once, by export/final_valid.py, to evaluate these thresholds unchanged; it is never used to choose
 them, so this script does not accept it.
 
-    python export/calibrate.py --split dev --ckpt ../chexlite/checkpoints/final.pt
+    python export/calibrate.py --split dev [--main PATH] [--ckpt PATH/checkpoints/final.pt]
+
+The training checkout (--main, or CHEXLITE_MAIN, or the sibling ../chexlite) is resolved by chexlite_paths.
 """
 import argparse
 import json
@@ -22,7 +24,8 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
-MAIN = REPO.parent / "chexlite"  # main checkout holds data, splits and venv
+sys.path.insert(0, str(REPO))
+from chexlite_paths import main_root  # noqa: E402
 STUDY_RE = r"^(.*?patient\d+/study\d+)/"
 
 
@@ -34,10 +37,14 @@ def thr_at_sens(y, s, target):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", choices=["dev"], default="dev", help="calibration split (dev only)")
-    ap.add_argument("--ckpt", default=str(MAIN / "checkpoints" / "final.pt"))
+    ap.add_argument("--main", default=None, help="training checkout (default: $CHEXLITE_MAIN or ../chexlite)")
+    ap.add_argument("--ckpt", default=None, help="checkpoint (default: <main>/checkpoints/final.pt)")
     ap.add_argument("--target", type=float, default=0.95, help="referral sensitivity")
     ap.add_argument("--flag-target", type=float, default=0.80, help="per-finding flag sensitivity")
     a = ap.parse_args()
+    MAIN = main_root(a.main)
+    if a.ckpt is None:
+        a.ckpt = str(MAIN / "checkpoints" / "final.pt")
 
     labels = yaml.safe_load((MAIN / "eval" / "eval_config.yaml").read_text())["labels"]
     split_csv = MAIN / "eval" / "splits" / f"{a.split}.csv"

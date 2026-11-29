@@ -6,11 +6,12 @@ Dev patients are never in the classifier's training data. SFT and GRPO use only 
 quantization-aware step (llm/qat.py) trains on dev2_train (seed 2, excluding both evaluation sets).
 The inspected set (seed 0) and the held-out set (seed 1) are never trained on.
 
-    python llm/real_facts.py --n 400 --seed 0
+    python llm/real_facts.py [--main PATH] --n 400 --seed 0
     python llm/real_facts.py --n 400 --seed 1 --exclude llm/data/real_facts.jsonl --out llm/data/real_facts_heldout.jsonl
 """
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -18,11 +19,12 @@ import onnxruntime as ort
 import pandas as pd
 from PIL import Image
 
-from note_rules import build_facts, facts_to_prompt
-
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from chexlite_paths import main_root  # noqa: E402
+from note_rules import build_facts, facts_to_prompt  # noqa: E402
+
 APP = HERE.parent / "app" / "model"
-MAIN = HERE.parent.parent / "chexlite"
 
 
 def preprocess(path, s, mean, std):
@@ -37,7 +39,9 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default=str(HERE / "data" / "real_facts.jsonl"))
     ap.add_argument("--exclude", nargs="*", default=[], help="facts files whose images must not be reused")
+    ap.add_argument("--main", default=None, help="training checkout (default: $CHEXLITE_MAIN or ../chexlite)")
     a = ap.parse_args()
+    MAIN = main_root(a.main)
 
     meta = json.loads((APP / "meta.json").read_text())
     sess = ort.InferenceSession(str(APP / "chexlite.onnx"), providers=["CPUExecutionProvider"])

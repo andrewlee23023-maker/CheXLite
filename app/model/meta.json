@@ -34,7 +34,7 @@
   "target_sensitivity": 0.95,
   "threshold_source": "dev",
   "flag_target_sensitivity": 0.8,
-  "metrics_summary": "Tested once on 200 CheXpert validation studies read by 3 radiologists: it referred 118 of 128 studies with a finding (92%) and missed 10, while 65% of normal studies were not referred. Mean AUROC 0.86. Thresholds were fixed before this test.",
+  "metrics_summary": "Tested on 200 CheXpert validation studies read by 3 radiologists: it referred 118 of 128 studies with a finding (92%) and missed 10, while 65% of normal studies were not referred. Mean AUROC 0.86. Thresholds were fixed before this test.",
   "input_gate": {
     "gate_logit_min": 0.0,
     "ood_max": 160.71945190429688,

@@ -1,0 +1,12 @@
+# Clinician-note model (llm/): Gemma fine-tuning, GRPO, QAT, browser export, Claude-written training pairs.
+# Needs a GPU for finetune/grpo/qat. llm/claude_pairs.py needs ANTHROPIC_API_KEY.
+# Install after requirements.txt (torch build as described there).
+torch==2.11.0
+transformers==5.7.0
+peft==0.22.0
+anthropic==0.97.0
+onnx==1.23.2
+onnxruntime==1.32.0
+numpy==2.4.4
+pandas==3.0.6
+pillow==12.2.0

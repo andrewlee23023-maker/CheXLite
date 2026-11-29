@@ -1,0 +1,82 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>Image model latency</title>
+<pre id=log>starting</pre>
+<script src="../app/vendor/ort/ort.wasm.min.js"></script>
+<script type=module>
+// Latency benchmark for the image classifier, driven by tests/latency_bench.py.
+// Loads app/model/chexlite.onnx the same way app/app.js does (wasm EP, same wasmPaths and
+// numThreads rule, same input name "image" and shape [1,3,S,S]) and times session.run on a fixed
+// seeded random tensor. Results are exposed on window.__latency; the harness polls for it.
+const log = (m) => (document.getElementById("log").textContent = m);
+const result = { status: "running" };
+window.__latency = result;
+
+try {
+  const meta = await (await fetch("../app/model/meta.json")).json();
+  const S = meta.img_size;
+  const params = new URLSearchParams(location.search);
+  const WARMUP = Number(params.get("warmup") ?? 5), TIMED = Number(params.get("timed") ?? 30);
+
+  // Same thread rule as app/app.js init().
+  ort.env.wasm.wasmPaths = new URL("../app/vendor/ort/", location.href).href;
+  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+
+  result.crossOriginIsolated = self.crossOriginIsolated;
+  result.hardwareConcurrency = navigator.hardwareConcurrency;
+  result.userAgent = navigator.userAgent;
+  result.ort_version = ort.env.versions ? ort.env.versions.web : "unknown";
+  result.numThreads = ort.env.wasm.numThreads;
+  result.input = { name: "image", shape: [1, 3, S, S], dtype: "float32" };
+
+  // Fixed input: mulberry32 PRNG, seed 1234, values in [-2, 2] (roughly the range of normalized pixels).
+  let seed = 1234;
+  const rand = () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const data = new Float32Array(3 * S * S);
+  for (let i = 0; i < data.length; i++) data[i] = rand() * 4 - 2;
+
+  const feeds = () => ({ image: new ort.Tensor("float32", data, [1, 3, S, S]) });
+
+  // Model load: fetch + session creation, as app/app.js does.
+  let t0 = performance.now();
+  const session = await ort.InferenceSession.create("../app/model/chexlite.onnx", { executionProviders: ["wasm"] });
+  result.load_ms = performance.now() - t0;
+  result.output_names = session.outputNames;
+
+  // First inference (cold), then warm-up runs (not recorded).
+  log("first inference");
+  t0 = performance.now();
+  await session.run(feeds());
+  result.first_inference_ms = performance.now() - t0;
+  for (let i = 1; i < WARMUP; i++) await session.run(feeds());
+
+  const times = [];
+  for (let i = 0; i < TIMED; i++) {
+    log(`timed ${i + 1}/${TIMED}`);
+    const a = performance.now();
+    await session.run(feeds());
+    times.push(performance.now() - a);
+  }
+  result.timed_ms = times.map((x) => Math.round(x * 10) / 10);
+  const sorted = [...times].sort((a, b) => a - b);
+  const q = (p) => sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)];
+  result.median_ms = q(0.5);
+  result.p90_ms = q(0.9);
+  result.mean_ms = times.reduce((a, b) => a + b, 0) / times.length;
+  result.min_ms = sorted[0];
+  result.max_ms = sorted[sorted.length - 1];
+  result.warmup_runs = WARMUP;
+  result.timed_runs = TIMED;
+  result.status = "done";
+  log("DONE");
+} catch (e) {
+  result.status = "error";
+  result.error = String(e && e.stack || e);
+  log("ERROR " + result.error);
+}
+</script>

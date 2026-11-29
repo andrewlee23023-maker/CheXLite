@@ -1,12 +1,38 @@
 # ChexLite
 
-An offline chest X-ray second look for clinics without a radiologist. A phone-sized image model
-(MobileNetV3, 17 MB) flags five findings, highlights where to look, and recommends whether to refer
-the study to a radiologist. An optional 270M-parameter language model, running on the device, turns
-that output into a short note. Every note is checked against the model output before it is shown.
-Everything runs in the browser with no server, and it keeps working offline after the first visit.
-
 > Status: work in progress for the AI for Medicine Global Student Hackathon (due 2026-12-04).
+
+**Problem and user.** Many clinics that take chest X-rays have no radiologist on site, so films wait days for a remote read or are read by a GP, clinical officer or nurse. The question at the point of care is often whether a film needs a radiologist, and where to look.
+
+**What the app does.** ChexLite is an offline second look for that clinician. A 17 MB MobileNetV3 model runs in the browser with no server. It scores five CheXpert findings (atelectasis, cardiomegaly, consolidation, edema, pleural effusion), shows a heatmap and region for each, and recommends referral or not. It is a triage aid, not a diagnosis. An optional on-device note model writes a short note, shown only if a deterministic verifier finds it consistent with the model output.
+
+**Headline result.** On 200 CheXpert valid studies, mean AUROC is 0.865 [0.839–0.889]. With the referral threshold frozen on dev, referral sensitivity is 92.2% [86.2–95.7] (118 of 128 positive studies), specificity 65.3%, and referral rate 71.5%. Sensitivity is below the 95% target; we report that rather than retune on valid.
+
+**Biggest limitations.** Valid is the only held-out set (200 studies, wide CIs). Training labels come from report text. The cardiomegaly flag catches 48% of cardiomegaly cases, and heatmaps are coarse. Training data come from one US hospital. The tool says nothing about TB or any finding beyond the five. Timings are from a desktop browser; no real phone has been measured.
+
+**Demo:** [live demo](https://andrewlee23023-maker.github.io/CheXLite/)
+
+**Video:** _link to be added_
+
+## What the numbers mean for a clinic
+
+At the shipped threshold, the negative predictive value (NPV) on valid is **82.5%** (95% CI 70.6–90.2). Of 200 studies, 57 got "no referral", and 10 of those had a finding: about 1 in 6. Compared with referring everyone, ChexLite cuts referrals by 28.5% (71.5% referred) at the cost of 10 missed studies per 200 (50 per 1,000).
+
+Those figures depend on prevalence. Valid is 64% positive, an enriched academic set. The table holds sensitivity and specificity fixed at their valid values:
+
+| Prevalence | Referred per 1,000 | Missed per 1,000 | NPV |
+|---|---|---|---|
+| 5% | 376 | 4 | 99.4% |
+| 10% | 405 | 8 | 98.7% |
+| 20% | 462 | 16 | 97.1% |
+| 30% | 520 | 23 | 95.1% |
+| 64% (valid) | 715 | 50 | 82.5% |
+
+This assumes sensitivity and specificity transfer unchanged across prevalence. They probably do not: they depend on case mix (subtle or obvious findings, who is referred), so this is arithmetic, not a forecast. Sweep, baselines and code: [`experiments_results/clinical_metrics.json`](experiments_results/clinical_metrics.json), [`export/clinical_metrics.py`](export/clinical_metrics.py).
+
+## AI assistance disclosure
+
+Claude Code (Anthropic's Claude models: an Opus orchestrator with Haiku subagents) wrote most of the code, this README and the docs. Claude also ran the experiment loop (analyst, experimenter and auditor agents in `.claude/agents/`, protocol in `CLAUDE.md`), generated the Claude-written training notes for the note model, and performed the "external review" and "judge review" rounds, which were AI reviews by Claude (`JUDGE_REVIEW_round1.md`, `JUDGE_REVIEW.md`), and the round-3 AI judge review that the latest changes respond to (`JUDGE_REVIEW_round3.md`). The human author chose the problem, set the protocol and rules (frozen eval, dev-only thresholds, valid runs only with the human's explicit approval), reviewed and approved the work, and decided what shipped.
 
 ## Problem and who has it
 Many clinics that take chest X-rays have no radiologist on site. Films are read by a GP, clinical
@@ -15,8 +41,8 @@ officer or nurse, or wait days for a remote read. The question at the point of c
 
 ChexLite answers that question for five findings: atelectasis, cardiomegaly, consolidation, edema and
 pleural effusion (the CheXpert competition labels). It is a triage aid, not a diagnosis, and a
-radiologist can always be consulted later. It is built for phone-level hardware with no connectivity:
-the image model is 17 MB and runs on the CPU in the browser.
+radiologist can always be consulted later. It is sized for phone-class hardware (17 MB model) and needs no connectivity:
+the image model is 17 MB and runs on the CPU in the browser. No phone has been measured yet.
 
 ## What the clinician sees
 **Try it:** [live demo](https://andrewlee23023-maker.github.io/CheXLite/) · sample films:
@@ -46,7 +72,7 @@ sample rather than hiding it: heatmaps are coarse pointers, not outlines.
 **Image model.** `mobilenetv3_large_100` (ImageNet-pretrained, timm), 224 px, 5 sigmoid outputs, trained
 on CheXpert-v1.0-small. Uncertain labels follow the CheXpert paper's per-label policy (U-ones for
 atelectasis, edema and effusion; U-zeros for consolidation), except cardiomegaly, where uncertain labels
-are ignored. The experiment loop found that change (below). Studies are scored by the maximum over their
+are ignored. The dev experiment loop kept that change (below). Studies are scored by the maximum over their
 images. Export: ONNX, ~17 MB fp32, with an analytic Grad-CAM head checked against autograd
 (max probability difference 4e-7).
 
@@ -54,7 +80,7 @@ images. Export: ONNX, ~17 MB fp32, with an analytic Grad-CAM head checked agains
 `app/preprocess.js` ports PIL's grayscale conversion and antialiased bilinear resize, including its
 fixed-point arithmetic, and `tests/test_resize.mjs` checks it byte for byte against Pillow. On 300 dev
 films, the app's probabilities match the Python pipeline to within 1e-5, with 0 flag and 0 referral
-changes (`tests/browser_parity.py`, `experiments_results/browser_parity.json`). An external review found
+changes (`tests/browser_parity.py`, `experiments_results/browser_parity.json`). An AI review (Claude) found
 that the earlier canvas resize changed at least one flag on 21% of films; we reproduced that (62/300 films,
 6 referral changes) before fixing it. So the valid numbers below describe what a clinician sees.
 
@@ -64,13 +90,13 @@ from the training split, plus upside-down, rotated and inverted frontal films an
 images), and a Mahalanobis distance to frontal training films (top 64 principal components). The
 classifier's outputs are unchanged.
 
-**Self-improving experiment loop.** An Opus orchestrator runs one experiment per iteration, with Haiku
-subagents: an analyst proposes hypotheses, an experimenter edits `src/` and trains, and an auditor
-checks the diff for leakage or rule-breaking. `scripts/ratchet.py` evaluates on the dev split and keeps
-the commit only if mean AUROC beats the best by at least 0.002. Otherwise it `git reset`s. Each
-experiment uses the same frozen compute budget (`eval/budget.yaml`: 40k images, 2 epochs), so gains come
-from ideas, not from training longer. The evaluation code is frozen: tag `eval-frozen`, sha256 manifest,
-tamper check before every run, and deny rules that stop agents editing `eval/` or touching valid/test.
+**Experiment loop (used for eval hygiene).** An Opus orchestrator runs one experiment per iteration, with
+Haiku subagents: an analyst proposes ideas, an experimenter edits `src/` and trains, and an auditor checks
+the diff for leakage or rule-breaking. `scripts/ratchet.py` evaluates on the dev split and keeps the commit
+only if mean AUROC beats the best by at least 0.002; otherwise it `git reset`s. The main value was the
+scaffolding: the evaluation code is frozen (tag `eval-frozen`, sha256 manifest), checked for tampering
+before every run, and agents are instructed never to edit `eval/` or touch valid/test, and the auditor agent checks each commit for it. Each experiment uses the
+same frozen compute budget (`eval/budget.yaml`: 40k images, 2 epochs).
 
 | Experiment (dev, 40k-image budget) | Mean AUROC [95% CI] | Kept |
 |---|---|---|
@@ -83,67 +109,21 @@ tamper check before every run, and deny rules that stop agents editing `eval/` o
 | Photometric jitter | 0.7988 | no |
 | Atelectasis uncertain: ones → ignore | 0.7958 | no |
 
-Six non-improving experiments in a row triggered the loop's stop rule. The full log, including every
-reverted idea, is `experiments/log.tsv` on the loop branch, where the git history alternates `exp:` and
-`log:` commits. The final model is the best config retrained once at the full budget (all 212k training
-images, 5 epochs, 53 min on one 8 GB GPU): dev mean AUROC **0.8168** [0.8117, 0.8223], up from 0.7986
-for the same config at the loop budget.
+The log has eight rows: the baseline and seven changes. One change was kept (cardiomegaly uncertain zeros
+to ignore, +0.003 over the baseline), and its CI overlaps the baseline's, as does the rejected EfficientNet-B0
+(+0.0017). Six non-improving experiments in a row triggered the stop rule. The full log, including every
+reverted idea, is [`experiments/log.tsv`](experiments/log.tsv). The final model is the best config retrained
+once at the full budget (all 212k training images, 5 epochs, 53 min on one 8 GB GPU): dev mean AUROC
+**0.8168** [0.8117, 0.8223], up from 0.7986 for the same config at the loop budget. That +0.018 is about six
+times the loop's whole gain over its baseline, so compute mattered more than the ideas.
 
-**Note model.** Gemma 3 270M (instruction-tuned), LoRA fine-tuned to write a note from the classifier's
-structured output only (scores, thresholds, refer decision, region names). It never sees the image.
-- *Training data:* 3,000 template and paraphrase notes, plus 1,454 Claude (Opus) notes from 1,500
-  requested. All were filtered by the verifier the app used at the time (Claude's pass rate was 96.9%,
-  costing $3.71).
-- *SFT:* 2 epochs, loss on note tokens only. Validation loss went from 3.97 to 0.23.
-- *GRPO:* on top of SFT. The reward is the verifier of the time (+1 for pass, −0.25 per violated rule), with a
-  KL penalty against the SFT model. Prompts come from a rebalanced synthetic sampler covering the cases
-  SFT got wrong: 4–5 flags, and flagged but not referred.
-- *Quantization-aware fine-tuning:* LoRA trained through the exact 4-bit rounding of the export, on the
-  full-precision model's own verified notes for 1,200 real classifier outputs on new dev images plus
-  2,000 synthetic prompts (see below).
-- *Export:* ONNX, 4-bit weights (MatMulNBits, block 32). The output layer keeps only the 453 tokens the
-  note model was trained on, at full precision (see below). Files are under 90 MB so GitHub Pages can serve them.
-  It runs in transformers.js on WebGPU when available, otherwise multithreaded WASM.
+## Note model (optional)
 
-**Faithfulness verifier, version 3: an allow-list** (`app/note.js`, twin in `llm/note_rules.py`; the two
-agree on all 4,714 test vectors in `llm/rule_vectors.json`, checked in CI). The notes are formulaic, so
-instead of listing what a note must not say, the verifier lists the only sentences it may say: 27 sentence
-patterns (`SENTENCE_PATTERNS`) covering the referral sentence, `<finding> flagged (score N): check <region>`
-and its variants, the not-flagged list, and the disclaimers. They were built from the sentences the note
-model writes on dev cases plus the template's own. A note passes only if:
-- **every sentence matches a pattern in full.** Any other sentence, however it is worded, fails the note;
-- each slot matches the model output: a finding in a "flagged" sentence was flagged, with its own score and
-  its own region; every finding in a "not flagged" list was not flagged; the overall score and referral
-  threshold are the real ones;
-- the referral sentences agree with the decision (and "none of the findings crossed its threshold" or
-  "review the highlighted areas" only appear when that is true);
-- every flagged finding is reported, and the note has at most 120 words.
+Gemma 3 270M, fine-tuned with LoRA, writes an optional note from the classifier's structured output only: scores, thresholds, refer decision and region names. It never sees the image. Every note is checked by a deterministic verifier; if the note fails, the app shows the templated note. On 400 held-out real classifier outputs (from the earlier loop-budget checkpoint), the shipped model's notes pass the verifier 95.3% [92.7, 96.9] (381/400). The verifier is an allow-list built from the model's own dev sentences, so this pass rate partly measures style match. Correct Claude-written notes pass 0/400.
 
-**A second safety layer: the output vocabulary.** The shipped note model can only emit the 453 tokens kept
-in its output layer (`restrict_lm_head` in `llm/export_browser.py`; every other token is set to -1e9). Of 16
-unsafe notes an external reviewer wrote to get past version 2, 9 cannot be produced at all ("clearly",
-"congestion", "artifact", "large", "centimetres", "worry", …). The other 7 can, and version 2 passed them;
-version 3 rejects all 7 ("The model did not flag edema, which is present", "Refer to a radiologist only if
-symptoms persist", "This finding is not important", …).
+Caveats: the note adds no diagnostic information, and the verifier checks consistency, not clinical correctness. It is an opt-in, one-time ~170 MB download and takes about 15–60 s per note on a desktop; it has not been timed on a phone. The template is shown immediately and replaced only if the note passes.
 
-How the rules got here. Version 1 was a deny-list; a first external review got six unsafe notes past it.
-Version 2 hardened the deny-list (negation scope, location and number checks, banned words); a second review
-got the 7 notes above past it. Every one of those notes is now a test vector with a fixed expected verdict
-(`llm/adversarial_notes.py`). Version 2 is kept as `verify_v2`, because the training scripts (SFT data
-filter, GRPO reward, QAT targets) used it.
-
-What the switch cost and caught:
-- *Held-out 400, shipped model* (scored once from the saved notes, `llm/score_shipped.py`): 381/400 under
-  versions 1, 2 and 3 alike; no verdict changed.
-- *Dev, full-precision model, 1,197 notes*: version 2 passed 1,196, version 3 passes 1,179. All 17 it
-  newly rejects quote the wrong referral threshold (atelectasis's 0.27 instead of 0.29), an error version 2
-  missed because 0.27 is a real number from the model output.
-- *Corrupted template notes* (changed referral, invented or dropped finding, changed score, wrong region,
-  extra condition, percentage, reassurance, treatment, extra numbers, anatomy words): 100% caught for every
-  type (version 2: 93% of changed scores, 95% of wrong percentages).
-- *The cost:* the grammar fits this model's phrasing. Correct notes in other styles now fail: 53/300
-  synthetic paraphrases and 0/400 Claude-written training notes pass. In the app that just means the
-  template is shown. A retrained note model would need its sentences added to the list.
+Training, quantization, verifier versions and timing details: [docs/llm.md](docs/llm.md).
 
 ## Evaluation
 | Set | Labels | Size | Used for |
@@ -157,7 +137,9 @@ What the switch cost and caught:
   referral rate, specificity and **missed studies per 1,000**. The harm that matters most is a positive
   study that is not referred.
 - **No peeking:** every threshold the app ships (referral and the 5 flag thresholds) was chosen on dev
-  before valid was scored, then applied to valid unchanged. Valid was first scored once, after all development (2026-11-24). It was re-run once on 2026-11-28 after review fixes that did not touch the classifier or thresholds (dev-only calibration, verifier, UI); every metric was identical. Both runs are logged in the main checkout's `experiments/valid_runs.log` (not tracked).
+  before valid was scored, then applied to valid unchanged. Valid was scored on 2026-11-24, after all development (the log tags that run "provisional" because meta.json then labelled its thresholds `dev (provisional)`; the threshold values were the same ones shipped). It was re-run on 2026-11-28 after review fixes that did not touch the classifier or thresholds (dev-only calibration, verifier, UI), and again on 2026-11-29 only to save per-study scores for the ROC plot, with the human's approval. Every metric was identical in all three runs (the committed `final_valid.json` from 2026-11-24 and 2026-11-28 differ only in the ONNX file size); all three are logged in `experiments/valid_runs.log`.
+
+Valid is the only held-out set: 200 studies, from one public set that many published models have been tuned and reported on. The referral sensitivity CI is 86–96%. CheXlocalize test was planned as an independent set and was never obtained. An earlier version of `export/calibrate.py`'s docstring planned to take final thresholds from valid; that was changed to dev-only before valid was scored.
 
 **Final results, CheXpert valid** (200 studies, 128 with at least one finding; MobileNetV3, 17.1 MB ONNX including the input gate):
 
@@ -182,6 +164,13 @@ cardiomegaly flag misses half of the cardiomegaly cases at its threshold. Most o
 still referred through the overall score, but the "where to look" pointer for the heart is unreliable.
 Full numbers: `experiments_results/final_valid.json`.
 
+**Speed.** Measured with `tests/latency_bench.py` in desktop headless Edge (WASM, 4 threads, Intel i7-14650HX,
+two runs of 30 timed inferences each). Model load took about 0.5–0.7 s, and the median inference was
+16.5 ms. With the CPU throttled 4× and 6×, medians were about 480 ms and 810 ms. Throttling is a rough proxy,
+because it applies unevenly to WASM threads. No real phone has been measured, so "phone-sized" refers to
+size (17.1 MB ONNX), not to measured phone speed. Rerun the benchmark on a real device before claiming more.
+Raw results: [`experiments_results/latency.json`](experiments_results/latency.json).
+
 **Input gate** (thresholds set on dev; `experiments_results/input_gate.json`). Share of images rejected:
 
 | Input | First thresholds (99% / 99.5% of dev frontal) | Shipped thresholds |
@@ -200,79 +189,38 @@ hospitals. A clinic's films come from "other hospitals" too, so we moved the fro
 decision boundary and the distance to the 99.9th percentile of dev frontal films. Everything else stayed
 rejected. The four sample films informed this choice, so they are not an independent test of it.
 
-Reference point, not a target: the CheXpert paper (Irvin et al. 2019) reports three radiologists' operating
-points on these same valid labels.
+This gate evaluation is anecdotal: 4 outside frontal films and 11 other images. The thresholds were tuned
+with those 4 films. Photos of films, the realistic input for this user, pass through the gate with no accuracy test at all
+(all three we tried were accepted: two photos of films and one photo of a screen).
 
-**Note model faithfulness** (share of notes the app would actually show; Wilson 95% CI). Real
-classifier outputs come from frontal dev images the classifier never trained on.
+### Comparison with published CheXpert results (same 200 valid studies)
 
-| Note writer | Set | Verifier pass |
-|---|---|---|
-| Template | any | 100% by construction |
-| Gemma 270M, no fine-tune (rules in the prompt) | real outputs, 400 | 0.0% [0, 0.95] |
-| Gemma 270M, SFT | real outputs, 400 (inspected during development) | 92.0% [88.9, 94.3] |
-| Gemma 270M, SFT | **held-out** 400 (different dev images, never inspected) | 90.0% [86.7, 92.6] |
-| Gemma 270M, SFT + GRPO | real outputs, 400 (inspected) | 100% [99.0, 100] |
-| Gemma 270M, SFT + GRPO | **held-out** 400 | **100% [99.0, 100]** |
-| Earlier ONNX: 4-bit body, 4-bit lm_head (274 MB) | held-out, first 60 | 73.3% |
-| Previous ONNX: 4-bit body, 8-bit lm_head, full vocab (357 MB) | held-out 400, greedy, ONNX Runtime | 96.5% [94.2, 97.9] (386/400) |
-| Small-vocab ONNX: 4-bit body, fp32 lm_head over 453 note tokens (172 MB) | held-out 400, greedy, ONNX Runtime | 93.8% [90.9, 95.7] (375/400) |
-| **Shipped ONNX**: same, after quantization-aware fine-tuning (172 MB) | held-out 400, greedy, ONNX Runtime | **95.3% [92.7, 96.9]** (381/400) |
-| Shipped ONNX, scored with verifier version 2 (stricter deny-list) | held-out 400 | **95.3%** (381/400; no note newly rejected) |
-| Shipped ONNX, scored with verifier version 3 (allow-list, the app's) | held-out 400 | **95.3%** (381/400; no verdict changed) |
+Irvin et al. (2019, AAAI; arXiv:1901.07031, Table 3, validation set) report five uncertainty-handling
+approaches on the same 200-study validation set. ChexLite is behind them: mean AUROC 0.865 against
+0.889–0.895 for each approach, and 0.906 for the best approach per label. Edema is the only label where it
+is level with the best. Cardiomegaly is furthest behind (0.765 vs 0.854).
 
-How we got here, honestly: the SFT model's failures on the first real set were concentrated in cases the
-synthetic sampler rarely produced (4–5 flags: 25% of real outputs vs 5% of synthetic; flagged but not
-referred). We changed only the GRPO prompt sampler in response, then measured on a second set of 400 dev
-images that had not been looked at. GRPO's cost is style diversity: notes are faithful but formulaic
-(3 distinct opening sentences across 40 sampled notes). Quantizing the 262k-vocabulary output layer to
-4 bits broke faithfulness (73%), so it was kept at 8 bits. Asymmetric 4-bit was worse (68%).
+| Model | Atelectasis | Cardiomegaly | Consolidation | Edema | Pleural effusion | Mean |
+|---|---|---|---|---|---|---|
+| **ChexLite (this work)** | 0.812 | 0.765 | 0.886 | 0.940 | 0.920 | **0.865** |
+| U-Ignore | 0.818 | 0.828 | 0.938 | 0.934 | 0.928 | 0.889 |
+| U-Zeros | 0.811 | 0.840 | 0.932 | 0.929 | 0.931 | 0.889 |
+| U-Ones | 0.858 | 0.832 | 0.899 | 0.941 | 0.934 | 0.893 |
+| U-SelfTrained | 0.833 | 0.831 | 0.939 | 0.935 | 0.932 | 0.894 |
+| U-MultiClass | 0.821 | 0.854 | 0.937 | 0.928 | 0.936 | 0.895 |
+| Best per label | 0.858 | 0.854 | 0.939 | 0.941 | 0.936 | 0.906 |
 
-**Making the note faster.** Profiling showed the 8-bit 262k-vocabulary output layer took 89% of each
-token's time: ONNX Runtime has no fast 8-bit kernel there, so it re-expanded 168M weights per token. The
-notes only ever use a few hundred tokens, so the shipped export keeps just the 453 tokens found in the
-SFT training notes and prompts, at fp32, with every other token set to -1e9 (`restrict_lm_head` in
-`llm/export_browser.py`). As a coverage check, the final model generates only 132 distinct tokens over
-2,400 development prompts, 4 of them outside the kept set (`llm/note_vocab.py`; never the held-out
-set). The download halved (357 to 172 MB). Faithfulness on the held-out 400 first went from 96.5% to
-93.8% (11 more notes fall back to the template); the CIs overlap.
-The vocabulary cut is not the cause: a control with the same 4-bit body and a full 262k-vocabulary fp32
-output layer writes word-for-word the same note on all 25 failing cases, so it also scores 375/400
-(`llm/results/vocab_ablation.json`). The difference from 96.5% comes from replacing the 8-bit output
-layer with fp32, which flips a few near-tie greedy choices in the 4-bit model. Failures: a flagged
-finding left out (13, mostly pleural effusion), a region the classifier did not report (9), an
-unflagged finding called present (3).
+The best-per-label row takes the maximum over the five approaches for each label, chosen after seeing the
+results, so it is optimistic. The published rows are ensembles of 30 DenseNet-121 checkpoints; ChexLite is
+a single ~17 MB MobileNetV3-Large. With 200 studies, per-label AUROC uncertainty is roughly ±0.02 to 0.05,
+so the direction of these gaps is clearer than their size. The paper's radiologist operating points come
+from its 500-study test set, which we do not have, so the ROC plot below shows no radiologist points.
 
-**Training through the 4-bit rounding.** At full precision the note model passes 100% of these cases, so
-every failure is caused by compression, and GRPO at full precision would see rewards that are almost all
-1. Instead, `llm/qat.py` trains LoRA adapters through an exact simulation of the export's 4-bit rounding
-(`llm/q4sim.py`; it reproduces 99.998% of ONNX Runtime's quantized weights, including its tie-breaking
-and round-half-up, and agrees with ORT on 391/400 per-case verdicts). Straight-through gradients reach
-the adapters, which are merged before export, so the browser runs exactly the weights that were trained.
-Targets are the full-precision model's own verified notes (self-distillation) on 1,200 new real
-classifier outputs from dev images in neither earlier set, plus 2,000 synthetic prompts. A further 300
-new dev cases chose the checkpoint (simulated 4-bit: 94.7% to 96.7%); the held-out 400 were scored once
-afterwards: 375 to 381 passing (93.8% to 95.3%). The remaining gap to the 8-bit export (96.5%) is within
-noise, and the download stays half the size.
+![ROC curves on CheXpert valid](docs/figures/roc_valid.png)
 
-**In the browser.** The shipped files run in transformers.js 4.3.2. Two fixes
-were needed and are in `llm/export_browser.py`: the WASM build has no kernel for the 4-bit embedding
-lookup (`GatherBlockQuantized`), so it is rewritten with standard ONNX ops (identical outputs), and the
-chat template is embedded in `tokenizer_config.json`. The app uses WebGPU when the browser offers it,
-otherwise 4-thread WASM. Threads need cross-origin isolation, which GitHub Pages can't turn on with
-headers, so the service worker adds COOP/COEP to every response (the page reloads once on first visit).
-Seconds per note for the 3 smoke-test cases in headless Edge, desktop machine shared with other jobs:
-
-| Backend | Notes 1 / 2 / 3 |
-|---|---|
-| Previous model, 1-thread WASM | 30 / 45 / 68 |
-| Shipped model, 4-thread WASM | 18 / 37 / 48 |
-| Shipped model, WebGPU | **17 / 19 / 32** |
-
-A phone will be slower, which is why the
-template note is shown immediately and the AI note replaces it only if, and when, it passes the
-verifier. In that smoke test, 2 of 3 notes passed. The third named a region the classifier never
-reported, the verifier rejected it, and the template stayed.
+*ROC curves for the five findings and the referral (any-finding) score on CheXpert valid. Shipped operating
+points are marked. Made by `export/plot_roc.py` from per-study scores in `experiments_results/valid_scores.csv`,
+joined with labels that are not committed because they are licensed.*
 
 ## Who benefits, and who could be harmed
 - **Benefits:** a clinician without radiology support gets a consistent second look, a pointer to where
@@ -290,33 +238,31 @@ reported, the verifier rejected it, and the template stayed.
 ## Limitations
 - Training labels are NLP-extracted from reports and noisy. Only the 200-study valid set has radiologist
   labels, so the final CIs are wide.
-- The final numbers are on CheXpert valid (200 studies), first scored after all development (one identical re-run, see above). There is no
-  external test set, and the CIs are wide.
+- The final numbers are on CheXpert valid (200 studies), scored after all development and re-run twice with
+  identical results (see above). There is no external test set, and the CIs are wide.
+- No clinician has reviewed the app, and there have been no user interviews yet.
+- The model was trained on patients from one US academic hospital, but the tool is pitched at low-resource
+  clinics, where TB matters most. It says nothing about TB.
 - The cardiomegaly flag is weak (48% sensitivity at its threshold on valid).
-- The LLM faithfulness sets were built from the classifier's earlier (loop-budget) checkpoint. The
-  note model only sees structured output, so this measures the same task, but the score distribution
-  of the final classifier differs slightly.
 - Heatmaps are coarse (7×7 Grad-CAM) and not validated against radiologist segmentations; that would
   need CheXlocalize.
-- Phone photos of films (CheXphoto) are not evaluated yet. The input gate lets the three photos of films
-  we tried through (they are chest X-rays), so it does not protect against photo artifacts.
+- Phone photos of films (CheXphoto) are not evaluated yet. The input gate lets the three photos we tried
+  (two of films, one of a screen) through (they are chest X-rays), so it does not protect against photo artifacts.
 - The input gate can't detect a mirrored film (it looks like a normal film with the heart on the right),
   and it wrongly rejects about 0.3% of real frontal films, telling the user to get a radiologist read.
-- Heatmaps can land on burned-in text markers (the review saw one on an "LT" marker on a lateral film,
-  which the gate now rejects). Treat the heatmap as a pointer, not evidence.
-- The LLM note adds no diagnostic information. It only rephrases the classifier output, and the
-  verifier checks consistency, not clinical correctness.
-- The note model is a ~170 MB one-time download and takes about 15–60 s per note on a desktop
-  (WebGPU or 4-thread WASM; 17–58 s in an external reviewer's run on a loaded machine), likely longer on a phone. That is why it is opt-in and never blocks the result.
+- Heatmaps can land on burned-in text markers (one "LT" marker on a lateral film, now rejected by the gate).
+  Treat the heatmap as a pointer, not evidence.
 
 ## Reproduce
+The training and export scripts find the training checkout (branch `loop/2026-11-24`, which holds `src/`, `eval/` and the CheXpert data) through the `CHEXLITE_MAIN` environment variable or the `--main` flag. Without either, they use a sibling `../chexlite` folder. Pinned dependencies are in `requirements.txt` (classifier), `requirements-llm.txt` (note model) and `requirements-export.txt` (ONNX export and evaluation).
+
 ```bash
 pip install -r requirements.txt
 # Download CheXpert-v1.0-small (Stanford AIMI) into data/chexpert/
 python eval/split.py                          # patient-level split + eval/MANIFEST.json
 python src/train.py --full                    # final model
 python export/export_onnx.py && python export/calibrate.py --split dev   # thresholds come from dev only
-python export/final_valid.py                  # one-time valid evaluation of those thresholds (human-run)
+python export/final_valid.py                  # valid evaluation of those thresholds (run only with the human's approval; logged)
 # Note model
 python llm/make_pairs.py && python llm/finetune.py && python llm/grpo.py
 python llm/real_facts.py --n 400 --seed 1 --exclude llm/data/real_facts.jsonl --out llm/data/real_facts_heldout.jsonl
@@ -330,6 +276,7 @@ python llm/qat.py --out llm/runs/gemma270m-qat   # quantization-aware fine-tunin
 PYTHONNOUSERSITE=1 .venv-export/Scripts/python llm/export_browser.py --model llm/runs/gemma270m-qat/model --facts llm/data/real_facts_heldout.jsonl --verify-n 400
 # App: serve app/ over http(s) and open index.html
 ```
+
 
 ## Another month
 CheXlocalize test (localization quality of the heatmaps and the final held-out numbers), CheXphoto

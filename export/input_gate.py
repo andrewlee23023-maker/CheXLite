@@ -15,7 +15,8 @@ Only the Frontal/Lateral column of the split files is read (image metadata, neve
 Thresholds are set on DEV frontal films (see the comment in main) and written to app/model/meta.json.
 Classifier probabilities are unchanged (checked below).
 
-    python export/input_gate.py [--ood-dir app/_local/ood]   # extra eval-only images
+    python export/input_gate.py [--main PATH] [--ood-dir app/_local/ood]   # extra eval-only images
+The training checkout is --main, else $CHEXLITE_MAIN, else the sibling ../chexlite (see chexlite_paths).
 """
 import argparse
 import json
@@ -30,7 +31,10 @@ from onnx import TensorProto, helper, numpy_helper
 from PIL import Image, ImageDraw, ImageOps
 
 REPO = Path(__file__).resolve().parents[1]
-MAIN = REPO.parent / "chexlite"
+sys.path.insert(0, str(REPO))
+from chexlite_paths import main_root  # noqa: E402
+
+MAIN = None  # set in main() from --main / CHEXLITE_MAIN / sibling checkout
 APP = REPO / "app" / "model"
 FEAT = "/ReduceMean_output_0"
 K_PCA = 64
@@ -162,7 +166,10 @@ def main():
     ap.add_argument("--n-dev", type=int, default=1500)
     ap.add_argument("--ood-dir", default=str(REPO / "app" / "_local" / "ood"))
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--main", default=None, help="training checkout (default: $CHEXLITE_MAIN or ../chexlite)")
     a = ap.parse_args()
+    global MAIN
+    MAIN = main_root(a.main)
     rng = np.random.default_rng(a.seed)
     meta = json.loads((APP / "meta.json").read_text())
     feats = Features(meta)
