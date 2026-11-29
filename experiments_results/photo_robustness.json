@@ -1,0 +1,363 @@
+{
+  "synthetic": true,
+  "summary": "SYNTHETIC CheXphoto-style robustness test on dev films. Transforms simulate photos of films; they are not real photographs. The classifier and gate were never trained on dev films, but the gate thresholds were set on dev frontal films.",
+  "dataset": {
+    "split": "dev",
+    "seed": 0,
+    "one_frontal_image_per_study": true,
+    "label_rule": "eval/evaluate.py study_table; any-finding; uncertain-only studies excluded",
+    "studies_eligible_with_frontal": 8318,
+    "population_positive_rate": 0.7450108199086318,
+    "n_studies": 400,
+    "n_positive": 298,
+    "n_negative": 102,
+    "positive_rate_sample": 0.745
+  },
+  "app": {
+    "model": "app/model/chexlite.onnx",
+    "img_size": 224,
+    "labels": [
+      "Atelectasis",
+      "Cardiomegaly",
+      "Consolidation",
+      "Edema",
+      "Pleural Effusion"
+    ],
+    "refer_threshold": 0.2902762,
+    "flag_thresholds": {
+      "Atelectasis": 0.2683658,
+      "Cardiomegaly": 0.11456649,
+      "Consolidation": 0.054098696,
+      "Edema": 0.3203959,
+      "Pleural Effusion": 0.5284878
+    },
+    "input_gate": {
+      "gate_logit_min": 0.0,
+      "ood_max": 160.71945190429688,
+      "feature": "/ReduceMean_output_0",
+      "pca_k": 64,
+      "note": "accept only if gate_logit >= gate_logit_min and ood <= ood_max (logistic boundary; 99.9th pct of dev frontal distances)"
+    },
+    "work_frame_long_side_px_for_photo_transforms": 1024,
+    "blur_jpeg_downscale_px": 800,
+    "jpeg_quality": 40
+  },
+  "transforms": {
+    "clean": "original digital film image (reference)",
+    "perspective": "film shot at an angle: random 4-corner perspective warp, corner jitter j~U(5%,12%) of film size (each corner coordinate offset U(-j,j)), film inset 10% in a dark/gray border (background U(25,90))",
+    "lightbox_glare": "photo of a film on a lightbox: perspective warp as above with a bright background (U(150,225)), additive radial glare (one spot, centre in the middle 60%, radius 15-35% of long side, amplitude U(60,120) gray levels, Gaussian falloff), gamma U(0.85,1.2)",
+    "screen_moire": "photo of a monitor: resampled through a 0.5x sensor grid, multiplicative sinusoidal moire (period U(5,12) px at camera resolution, random angle, depth U(4%,8%)), per-channel gains U(0.94,1.04) (slight RGB tint), gamma U(0.8,1.25), Gaussian blur sigma U(0.6,1.0)",
+    "blur_jpeg": "phone + messaging app: motion blur (length 7-15 px, random angle) or defocus blur (sigma U(1,2)) with prob 0.5 each, downscale to 800 px long side (Lanczos), JPEG quality 40",
+    "combined": "perspective (dark/gray border) + glare (as lightbox_glare, dark background) + blur_jpeg"
+  },
+  "gate_reproduction": {
+    "n_clean_images": 400,
+    "max_abs_diff_gate_logit_vs_numpy": 4.76837158203125e-06,
+    "max_abs_diff_ood_vs_numpy": 4.284914757590741e-05,
+    "max_rel_diff_ood_vs_numpy": 3.1236679203624427e-07
+  },
+  "gate_sanity_dev_frontal": {
+    "n": 1500,
+    "accepted_share": 0.9973333333333333,
+    "rejected_share": 0.002666666666666706,
+    "readme_claim_rejected_share": 0.0027,
+    "note": "these dev films were used to set the gate thresholds, so this is a reproduction check, not a held-out test"
+  },
+  "results": {
+    "clean": {
+      "gate_acceptance": 0.995,
+      "referral_auroc_accepted_only": 0.8682101218865925,
+      "referral_auroc_all_images_classifier_only": 0.8680418476115278,
+      "referral_accepted_only": {
+        "n": 398,
+        "sensitivity": 0.9459459459459459,
+        "specificity": 0.5588235294117647
+      },
+      "referral_all_images_classifier_only": {
+        "n": 400,
+        "sensitivity": 0.9463087248322147,
+        "specificity": 0.5588235294117647
+      },
+      "referral_flip_rate_all": 0.0,
+      "positive_to_not_referred_share_of_positives": 0.0,
+      "positive_to_not_referred_and_gate_accepted_share_of_positives": 0.0,
+      "negative_to_referred_share_of_negatives": 0.0,
+      "mean_abs_prob_change": {
+        "Atelectasis": 0.0,
+        "Cardiomegaly": 0.0,
+        "Consolidation": 0.0,
+        "Edema": 0.0,
+        "Pleural Effusion": 0.0
+      },
+      "flag_flip_rate": {
+        "Atelectasis": 0.0,
+        "Cardiomegaly": 0.0,
+        "Consolidation": 0.0,
+        "Edema": 0.0,
+        "Pleural Effusion": 0.0
+      },
+      "flag_on_to_off_share_of_clean_flagged": {
+        "Atelectasis": 0.0,
+        "Cardiomegaly": 0.0,
+        "Consolidation": 0.0,
+        "Edema": 0.0,
+        "Pleural Effusion": 0.0
+      },
+      "flag_off_to_on_share_of_clean_unflagged": {
+        "Atelectasis": 0.0,
+        "Cardiomegaly": 0.0,
+        "Consolidation": 0.0,
+        "Edema": 0.0,
+        "Pleural Effusion": 0.0
+      },
+      "gate_logit_median": 8.788839340209961,
+      "ood_median": 56.6516170501709
+    },
+    "perspective": {
+      "gate_acceptance": 0.965,
+      "referral_auroc_accepted_only": 0.8362740929705216,
+      "referral_auroc_all_images_classifier_only": 0.8359652585866562,
+      "referral_accepted_only": {
+        "n": 386,
+        "sensitivity": 0.9236111111111112,
+        "specificity": 0.6122448979591837
+      },
+      "referral_all_images_classifier_only": {
+        "n": 400,
+        "sensitivity": 0.9261744966442953,
+        "specificity": 0.6176470588235294
+      },
+      "referral_flip_rate_all": 0.055,
+      "positive_to_not_referred_share_of_positives": 0.03355704697986577,
+      "positive_to_not_referred_and_gate_accepted_share_of_positives": 0.03355704697986577,
+      "negative_to_referred_share_of_negatives": 0.00980392156862745,
+      "mean_abs_prob_change": {
+        "Atelectasis": 0.06460438750684261,
+        "Cardiomegaly": 0.05159037686884403,
+        "Consolidation": 0.02734132155776024,
+        "Edema": 0.07822194591164588,
+        "Pleural Effusion": 0.08196233034133911
+      },
+      "flag_flip_rate": {
+        "Atelectasis": 0.12,
+        "Cardiomegaly": 0.0925,
+        "Consolidation": 0.1725,
+        "Edema": 0.12,
+        "Pleural Effusion": 0.085
+      },
+      "flag_on_to_off_share_of_clean_flagged": {
+        "Atelectasis": 0.10434782608695652,
+        "Cardiomegaly": 0.24778761061946902,
+        "Consolidation": 0.16842105263157894,
+        "Edema": 0.20689655172413793,
+        "Pleural Effusion": 0.13368983957219252
+      },
+      "flag_off_to_on_share_of_clean_unflagged": {
+        "Atelectasis": 0.1411764705882353,
+        "Cardiomegaly": 0.0313588850174216,
+        "Consolidation": 0.1761904761904762,
+        "Edema": 0.05309734513274336,
+        "Pleural Effusion": 0.04225352112676056
+      },
+      "gate_logit_median": 5.8611063957214355,
+      "ood_median": 75.02249145507812
+    },
+    "lightbox_glare": {
+      "gate_acceptance": 0.955,
+      "referral_auroc_accepted_only": 0.8257486526037763,
+      "referral_auroc_all_images_classifier_only": 0.8211935781023819,
+      "referral_accepted_only": {
+        "n": 382,
+        "sensitivity": 0.9575971731448764,
+        "specificity": 0.5454545454545454
+      },
+      "referral_all_images_classifier_only": {
+        "n": 400,
+        "sensitivity": 0.9563758389261745,
+        "specificity": 0.5490196078431373
+      },
+      "referral_flip_rate_all": 0.045,
+      "positive_to_not_referred_share_of_positives": 0.006711409395973154,
+      "positive_to_not_referred_and_gate_accepted_share_of_positives": 0.006711409395973154,
+      "negative_to_referred_share_of_negatives": 0.058823529411764705,
+      "mean_abs_prob_change": {
+        "Atelectasis": 0.07841946385800838,
+        "Cardiomegaly": 0.06238551914691925,
+        "Consolidation": 0.03355538539588451,
+        "Edema": 0.11761560842394829,
+        "Pleural Effusion": 0.12694413021206855
+      },
+      "flag_flip_rate": {
+        "Atelectasis": 0.1375,
+        "Cardiomegaly": 0.14,
+        "Consolidation": 0.215,
+        "Edema": 0.1675,
+        "Pleural Effusion": 0.125
+      },
+      "flag_on_to_off_share_of_clean_flagged": {
+        "Atelectasis": 0.12608695652173912,
+        "Cardiomegaly": 0.25663716814159293,
+        "Consolidation": 0.1,
+        "Edema": 0.1896551724137931,
+        "Pleural Effusion": 0.0962566844919786
+      },
+      "flag_off_to_on_share_of_clean_unflagged": {
+        "Atelectasis": 0.15294117647058825,
+        "Cardiomegaly": 0.09407665505226481,
+        "Consolidation": 0.319047619047619,
+        "Edema": 0.1504424778761062,
+        "Pleural Effusion": 0.15023474178403756
+      },
+      "gate_logit_median": 5.102115869522095,
+      "ood_median": 87.96054077148438
+    },
+    "screen_moire": {
+      "gate_acceptance": 0.9975,
+      "referral_auroc_accepted_only": 0.8488809665280254,
+      "referral_auroc_all_images_classifier_only": 0.8491577839189367,
+      "referral_accepted_only": {
+        "n": 399,
+        "sensitivity": 0.9326599326599326,
+        "specificity": 0.5490196078431373
+      },
+      "referral_all_images_classifier_only": {
+        "n": 400,
+        "sensitivity": 0.9328859060402684,
+        "specificity": 0.5490196078431373
+      },
+      "referral_flip_rate_all": 0.0375,
+      "positive_to_not_referred_share_of_positives": 0.016778523489932886,
+      "positive_to_not_referred_and_gate_accepted_share_of_positives": 0.016778523489932886,
+      "negative_to_referred_share_of_negatives": 0.049019607843137254,
+      "mean_abs_prob_change": {
+        "Atelectasis": 0.053721404895186425,
+        "Cardiomegaly": 0.03391217045485973,
+        "Consolidation": 0.020287391766905784,
+        "Edema": 0.06630269080400467,
+        "Pleural Effusion": 0.06431744433939457
+      },
+      "flag_flip_rate": {
+        "Atelectasis": 0.0875,
+        "Cardiomegaly": 0.055,
+        "Consolidation": 0.115,
+        "Edema": 0.085,
+        "Pleural Effusion": 0.0525
+      },
+      "flag_on_to_off_share_of_clean_flagged": {
+        "Atelectasis": 0.0782608695652174,
+        "Cardiomegaly": 0.13274336283185842,
+        "Consolidation": 0.05789473684210526,
+        "Edema": 0.04597701149425287,
+        "Pleural Effusion": 0.053475935828877004
+      },
+      "flag_off_to_on_share_of_clean_unflagged": {
+        "Atelectasis": 0.1,
+        "Cardiomegaly": 0.024390243902439025,
+        "Consolidation": 0.16666666666666666,
+        "Edema": 0.11504424778761062,
+        "Pleural Effusion": 0.051643192488262914
+      },
+      "gate_logit_median": 8.050677299499512,
+      "ood_median": 66.83596801757812
+    },
+    "blur_jpeg": {
+      "gate_acceptance": 0.995,
+      "referral_auroc_accepted_only": 0.8501589825119237,
+      "referral_auroc_all_images_classifier_only": 0.8505395446769312,
+      "referral_accepted_only": {
+        "n": 398,
+        "sensitivity": 0.9087837837837838,
+        "specificity": 0.5294117647058824
+      },
+      "referral_all_images_classifier_only": {
+        "n": 400,
+        "sensitivity": 0.9093959731543624,
+        "specificity": 0.5294117647058824
+      },
+      "referral_flip_rate_all": 0.095,
+      "positive_to_not_referred_share_of_positives": 0.050335570469798654,
+      "positive_to_not_referred_and_gate_accepted_share_of_positives": 0.050335570469798654,
+      "negative_to_referred_share_of_negatives": 0.10784313725490197,
+      "mean_abs_prob_change": {
+        "Atelectasis": 0.07210128404200077,
+        "Cardiomegaly": 0.031148352175951004,
+        "Consolidation": 0.027113950252532958,
+        "Edema": 0.09934820882976055,
+        "Pleural Effusion": 0.08693023756146431
+      },
+      "flag_flip_rate": {
+        "Atelectasis": 0.1275,
+        "Cardiomegaly": 0.0525,
+        "Consolidation": 0.1375,
+        "Edema": 0.15,
+        "Pleural Effusion": 0.0925
+      },
+      "flag_on_to_off_share_of_clean_flagged": {
+        "Atelectasis": 0.1956521739130435,
+        "Cardiomegaly": 0.13274336283185842,
+        "Consolidation": 0.03684210526315789,
+        "Edema": 0.05172413793103448,
+        "Pleural Effusion": 0.18716577540106952
+      },
+      "flag_off_to_on_share_of_clean_unflagged": {
+        "Atelectasis": 0.03529411764705882,
+        "Cardiomegaly": 0.020905923344947737,
+        "Consolidation": 0.22857142857142856,
+        "Edema": 0.22566371681415928,
+        "Pleural Effusion": 0.009389671361502348
+      },
+      "gate_logit_median": 8.706873893737793,
+      "ood_median": 71.65942764282227
+    },
+    "combined": {
+      "gate_acceptance": 0.9525,
+      "referral_auroc_accepted_only": 0.7918494152046784,
+      "referral_auroc_all_images_classifier_only": 0.7889853928148441,
+      "referral_accepted_only": {
+        "n": 381,
+        "sensitivity": 0.9578947368421052,
+        "specificity": 0.4479166666666667
+      },
+      "referral_all_images_classifier_only": {
+        "n": 400,
+        "sensitivity": 0.9563758389261745,
+        "specificity": 0.4411764705882353
+      },
+      "referral_flip_rate_all": 0.1025,
+      "positive_to_not_referred_share_of_positives": 0.020134228187919462,
+      "positive_to_not_referred_and_gate_accepted_share_of_positives": 0.020134228187919462,
+      "negative_to_referred_share_of_negatives": 0.18627450980392157,
+      "mean_abs_prob_change": {
+        "Atelectasis": 0.11383057802915574,
+        "Cardiomegaly": 0.0682159636169672,
+        "Consolidation": 0.04505362704396248,
+        "Edema": 0.17470706783235074,
+        "Pleural Effusion": 0.15603540286421777
+      },
+      "flag_flip_rate": {
+        "Atelectasis": 0.225,
+        "Cardiomegaly": 0.13,
+        "Consolidation": 0.275,
+        "Edema": 0.27,
+        "Pleural Effusion": 0.185
+      },
+      "flag_on_to_off_share_of_clean_flagged": {
+        "Atelectasis": 0.3217391304347826,
+        "Cardiomegaly": 0.24778761061946902,
+        "Consolidation": 0.16842105263157894,
+        "Edema": 0.09770114942528736,
+        "Pleural Effusion": 0.2620320855614973
+      },
+      "flag_off_to_on_share_of_clean_unflagged": {
+        "Atelectasis": 0.09411764705882353,
+        "Cardiomegaly": 0.08362369337979095,
+        "Consolidation": 0.37142857142857144,
+        "Edema": 0.4026548672566372,
+        "Pleural Effusion": 0.11737089201877934
+      },
+      "gate_logit_median": 5.298192262649536,
+      "ood_median": 95.77274322509766
+    }
+  },
+  "runtime_seconds": 492.6
+}

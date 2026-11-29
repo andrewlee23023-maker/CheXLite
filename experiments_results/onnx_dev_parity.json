@@ -1,0 +1,44 @@
+{
+  "split": "dev",
+  "note": "Study-level comparison of the shipped ONNX (export/onnx_eval.py) with the PyTorch checkpoint final.pt (src/predict.py) on the dev split. Aggregates only.",
+  "mean_auroc_5": {
+    "onnx": 0.8168,
+    "checkpoint": 0.8168
+  },
+  "per_label_auroc": {
+    "Atelectasis": {
+      "onnx": 0.7162,
+      "checkpoint": 0.7162
+    },
+    "Cardiomegaly": {
+      "onnx": 0.8802,
+      "checkpoint": 0.8802
+    },
+    "Consolidation": {
+      "onnx": 0.7491,
+      "checkpoint": 0.7491
+    },
+    "Edema": {
+      "onnx": 0.8503,
+      "checkpoint": 0.8504
+    },
+    "Pleural Effusion": {
+      "onnx": 0.8883,
+      "checkpoint": 0.8882
+    }
+  },
+  "referral_counts_tp_fn_tn_fp": {
+    "onnx": [
+      5885,
+      312,
+      1088,
+      1034
+    ],
+    "checkpoint": [
+      5888,
+      309,
+      1091,
+      1031
+    ]
+  }
+}

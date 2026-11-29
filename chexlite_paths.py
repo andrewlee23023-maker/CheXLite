@@ -1,12 +1,17 @@
-"""Locate the training checkout (src/, eval/, data/chexpert/, checkpoints/, .venv).
+"""Locate the training checkout (src/, eval/, data/chexpert/, checkpoints/).
 
-Resolution order:
+Resolution order (first match wins):
   1. the --main argument of the calling script, if it passes one (main_root(override))
   2. the CHEXLITE_MAIN environment variable
-  3. the sibling checkout REPO.parent / "chexlite" (the layout used on the author's machine)
-Otherwise exits with an explanation. The training checkout is the `loop/2026-11-24` branch of
-https://github.com/andrewlee23023-maker/CheXLite and must hold data/chexpert/ (licensed CheXpert data,
-obtained separately under its own agreement).
+  3. this repository itself, if REPO/data/chexpert exists (the self-contained layout: the licensed
+     CheXpert data goes into this repo's data/chexpert/, which is gitignored)
+  4. the sibling folder REPO.parent / "chexlite" if it exists (the layout used on the author's machine)
+Otherwise exits with an explanation.
+
+Setting up a self-contained checkout: put the CheXpert data (licensed, obtained separately under its
+own agreement) under data/chexpert/CheXpert-v1.0-small/, then run `python eval/split.py` once to
+generate eval/splits/ (gitignored). checkpoints/ is created by training (src/train.py); the app itself
+needs only app/model/, which is published here.
 """
 import os
 import sys
@@ -17,10 +22,12 @@ SIBLING = REPO.parent / "chexlite"
 
 HELP = (
     "Cannot find the ChexLite training checkout (src/, eval/, data/chexpert/, checkpoints/).\n"
-    "Clone the `loop/2026-11-24` branch of https://github.com/andrewlee23023-maker/CheXLite,\n"
-    "place the CheXpert data under its data/chexpert/, then either set\n"
-    "  CHEXLITE_MAIN=<path to that clone>\n"
-    "or pass --main <path> to scripts that accept it."
+    "Self-contained setup (no second checkout needed):\n"
+    "  1. put the licensed CheXpert data under this repo's data/chexpert/CheXpert-v1.0-small/\n"
+    "     (data/ is gitignored; the data is obtained separately under its own agreement)\n"
+    "  2. run `python eval/split.py` once to generate eval/splits/ (gitignored)\n"
+    "  3. training writes checkpoints/ (gitignored)\n"
+    "Or point at another checkout with  CHEXLITE_MAIN=<path>  or  --main <path>  on scripts that accept it."
 )
 
 
@@ -30,6 +37,8 @@ def main_root(override=None):
         p = Path(override)
     elif os.environ.get("CHEXLITE_MAIN"):
         p = Path(os.environ["CHEXLITE_MAIN"])
+    elif (REPO / "data" / "chexpert").is_dir():
+        return REPO
     elif SIBLING.is_dir():
         return SIBLING
     else:

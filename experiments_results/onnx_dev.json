@@ -1,0 +1,163 @@
+{
+  "split": "dev",
+  "n_studies": 9400,
+  "n_any_finding_scored": 8319,
+  "prevalence_any": 0.7449,
+  "mean_auroc_5": 0.8168,
+  "mean_auroc_ci95": [
+    0.8117,
+    0.8223
+  ],
+  "per_label_auroc": {
+    "Atelectasis": 0.7162,
+    "Cardiomegaly": 0.8802,
+    "Consolidation": 0.7491,
+    "Edema": 0.8503,
+    "Pleural Effusion": 0.8883
+  },
+  "referral_shipped_threshold_from_dev": {
+    "threshold": 0.2903,
+    "tp": 5885,
+    "fn": 312,
+    "tn": 1088,
+    "fp": 1034,
+    "sensitivity": 0.9497,
+    "sensitivity_ci95": [
+      0.9439,
+      0.9548
+    ],
+    "specificity": 0.5127,
+    "specificity_ci95": [
+      0.4915,
+      0.5339
+    ],
+    "referral_rate": 0.8317,
+    "missed_per_1000": 37.5
+  },
+  "referral_in_sample_dev_95": {
+    "threshold": 0.2901,
+    "tp": 5888,
+    "fn": 309,
+    "tn": 1088,
+    "fp": 1034,
+    "sensitivity": 0.9501,
+    "sensitivity_ci95": [
+      0.9444,
+      0.9553
+    ],
+    "specificity": 0.5127,
+    "specificity_ci95": [
+      0.4915,
+      0.5339
+    ],
+    "referral_rate": 0.8321,
+    "missed_per_1000": 37.1
+  },
+  "flags_shipped_thresholds_from_dev": {
+    "Atelectasis": {
+      "n_pos": 1481,
+      "threshold": 0.2684,
+      "tp": 1183,
+      "fn": 298,
+      "tn": 3118,
+      "fp": 3287,
+      "sensitivity": 0.7988,
+      "sensitivity_ci95": [
+        0.7776,
+        0.8184
+      ],
+      "specificity": 0.4868,
+      "specificity_ci95": [
+        0.4746,
+        0.4991
+      ],
+      "referral_rate": 0.5668,
+      "missed_per_1000": 37.8
+    },
+    "Cardiomegaly": {
+      "n_pos": 1167,
+      "threshold": 0.1146,
+      "tp": 934,
+      "fn": 233,
+      "tn": 6358,
+      "fp": 1529,
+      "sensitivity": 0.8003,
+      "sensitivity_ci95": [
+        0.7764,
+        0.8223
+      ],
+      "specificity": 0.8061,
+      "specificity_ci95": [
+        0.7973,
+        0.8147
+      ],
+      "referral_rate": 0.272,
+      "missed_per_1000": 25.7
+    },
+    "Consolidation": {
+      "n_pos": 685,
+      "threshold": 0.0541,
+      "tp": 550,
+      "fn": 135,
+      "tn": 4139,
+      "fp": 3359,
+      "sensitivity": 0.8029,
+      "sensitivity_ci95": [
+        0.7715,
+        0.831
+      ],
+      "specificity": 0.552,
+      "specificity_ci95": [
+        0.5407,
+        0.5632
+      ],
+      "referral_rate": 0.4777,
+      "missed_per_1000": 16.5
+    },
+    "Edema": {
+      "n_pos": 2410,
+      "threshold": 0.3204,
+      "tp": 1928,
+      "fn": 482,
+      "tn": 4682,
+      "fp": 1763,
+      "sensitivity": 0.8,
+      "sensitivity_ci95": [
+        0.7836,
+        0.8155
+      ],
+      "specificity": 0.7265,
+      "specificity_ci95": [
+        0.7154,
+        0.7372
+      ],
+      "referral_rate": 0.4168,
+      "missed_per_1000": 54.4
+    },
+    "Pleural Effusion": {
+      "n_pos": 3869,
+      "threshold": 0.5285,
+      "tp": 3098,
+      "fn": 771,
+      "tn": 4121,
+      "fp": 920,
+      "sensitivity": 0.8007,
+      "sensitivity_ci95": [
+        0.7878,
+        0.813
+      ],
+      "specificity": 0.8175,
+      "specificity_ci95": [
+        0.8066,
+        0.8279
+      ],
+      "referral_rate": 0.451,
+      "missed_per_1000": 86.5
+    }
+  },
+  "model": {
+    "arch": "mobilenetv3_large_100",
+    "onnx_mb": 17.1,
+    "runtime": "onnxruntime 1.32.0 CPU"
+  }
+}
