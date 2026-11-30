@@ -5,7 +5,7 @@
    resize) in headless Edge and posts probabilities back to tests/parity_server.py.
 
     python tests/browser_parity.py ref --n 300          # writes tests/_out/parity_ref.json
-    python tests/parity_server.py                       # serves C:/Users/andre on 127.0.0.1:8770
+    python tests/parity_server.py                       # serves the folder above the repo on 127.0.0.1:8770
     (open http://127.0.0.1:8770/chexlite-app/tests/parity.html in a browser)
     python tests/browser_parity.py compare              # writes experiments_results/browser_parity.json
 Images are CheXpert (licensed) and are never written to the repo; only paths and numbers.

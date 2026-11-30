@@ -16,7 +16,7 @@ Labels follow eval/evaluate.py study_table: blank -> 0, -1 -> uncertain (exclude
 label = first non-missing value over the study's rows; any-finding = any of the 5 labels == 1; kept if
 positive or all 0. One random frontal image per kept study (seed 0), stratified to the dev positive rate.
 
-    C:/Users/andre/chexlite/.venv/Scripts/python export/photo_robustness.py [--n 400] [--seed 0] [--main PATH]
+    python export/photo_robustness.py [--n 400] [--seed 0] [--main PATH]
 
 Writes experiments_results/photo_robustness.json and docs/figures/photo_examples.png (from the openly
 licensed app/samples/normal-pa.jpg) and prints a markdown summary table.

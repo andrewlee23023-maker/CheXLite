@@ -11,4 +11,5 @@ pandas==3.0.6
 pillow==12.2.0
 pyyaml==6.0.3
 matplotlib==3.11.2   # export/plot_roc.py
+opencv-python-headless==4.13.0.92   # export/photo_robustness.py
 playwright==1.65.2   # tests/latency_bench.py (then: python -m playwright install, or use installed Edge)

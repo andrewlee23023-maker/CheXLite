@@ -30,7 +30,7 @@ This assumes sensitivity and specificity transfer across prevalence, which is un
 
 ## AI assistance disclosure
 
-Claude Code (Anthropic's Claude models: an Opus orchestrator with Haiku subagents) wrote most of the code, this README and the docs. Claude also ran the experiment loop (agents in `.claude/agents/`, protocol in `CLAUDE.md`), wrote the Claude-written training notes for the note model, and performed the AI "external review" and "judge review" rounds (four rounds; every "review" mentioned in this repo was an AI review by Claude). The human author decided personally:
+Claude Code (Anthropic's Claude models: an Opus orchestrator with Haiku subagents) wrote most of the code, this README and the docs. Claude also ran the experiment loop (agents in `.claude/agents/`, protocol in `CLAUDE.md`), wrote the Claude-written training notes for the note model, and performed the AI "external review" and "judge review" rounds (five rounds; every "review" mentioned in this repo was an AI review by Claude). The review texts are not kept in the repo; the fixes each round made are in the commit history (the round-4 commit message says that review was committed, but it was left out). The human author decided personally:
 
 - **The problem and the user:** offline chest X-ray triage for clinics without a radiologist, framed as refer / don't-refer, not a diagnosis.
 - **The evaluation rules:** a frozen eval (agents may not edit `eval/`), no valid or test scoring during the loop, and thresholds frozen on dev before valid is scored.
@@ -39,7 +39,13 @@ Claude Code (Anthropic's Claude models: an Opus orchestrator with Haiku subagent
 
 ## Problem and who has it
 
-The five findings are the CheXpert competition labels. The image model runs on the CPU in the browser, offline; no phone has been measured (see Speed).
+The user is a GP, clinical officer or nurse at a clinic that takes chest X-rays but has no radiologist on site.
+Today that clinician reads the film themselves, or sends it for a remote read and waits, often days. At the
+point of care the question is usually not "what is the diagnosis" but "does this film need a radiologist, and
+where should I look?" ChexLite answers that for five findings (the CheXpert competition labels: atelectasis,
+cardiomegaly, consolidation, edema, pleural effusion). It works offline, because these clinics often have poor
+connectivity, and it is a second look, not a replacement for the radiologist. We have not yet spoken to
+clinicians in this setting (see Limitations).
 
 ## What the clinician sees
 
@@ -53,8 +59,9 @@ The samples are openly licensed films from Wikimedia Commons, not CheXpert (`app
 On the pleural effusion sample the score is right (0.97), but the heatmap points to the central chest, not
 the left base; a caption under that sample says so. Heatmaps are coarse pointers, not outlines.
 
-0. **Input check:** if the image is not a frontal chest X-ray (lateral, another body part, a photo, blank),
-   the app says so and shows no result.
+0. **Input check:** if the image is not a frontal chest X-ray (lateral, another body part, a photo of
+   something that isn't a chest film, blank), the app says so and shows no result. Photos of chest films
+   are accepted; see "Photos of films" under Evaluation for how they affect results.
 1. **Decision:** "Refer to a radiologist" or "No referral suggested", with the any-finding score and
    threshold. If a finding is flagged but the overall score stays below the referral threshold, the
    title says "Take a closer look".
@@ -177,7 +184,11 @@ results: [`experiments_results/latency.json`](experiments_results/latency.json).
 | Input | Rejected |
 |---|---|
 | Dev frontal films (1,500) | **0.27%** |
-| Dev lateral films (1,000); frontal films upside down, rotated 90° or inverted (300 each); synthetic non-X-ray images (300) | **100%** |
+| Dev lateral films (1,000) | **100%** |
+| Dev frontal films upside down (300) | **100%** |
+| Dev frontal films rotated 90° (300) | **100%** |
+| Dev frontal films inverted (300) | **100%** |
+| Synthetic non-X-ray images (300) | **100%** |
 | Dev frontal films mirrored left-right (300) | 0.3% (not detectable; see limitations) |
 | Openly licensed frontal films from other hospitals (4 samples) | **0 of 4** |
 | Other images (hand, knee, skull, abdomen, pelvis, foot X-rays; cat, landscape, face, document; blue rectangle) | **11 of 11** |
@@ -236,7 +247,8 @@ with CheXpert access and no retraining. On dev, the ONNX and PyTorch checkpoint 
 per-finding AUROCs within 0.0001, and the referral counts differ by 3 positive and 3 negative studies out of 8,319
 (scores within rounding of the threshold; [`experiments_results/onnx_dev_parity.json`](experiments_results/onnx_dev_parity.json),
 made by `tests/onnx_dev_parity.py`). So the published file is
-the evaluated model. We have not run it on valid, to avoid a fourth valid run.
+the evaluated model. We have not run it on valid, to avoid a fourth valid run; this dev parity is the evidence
+that the ONNX path reproduces the valid numbers.
 
 ## Who benefits, and who could be harmed
 
