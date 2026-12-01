@@ -30,7 +30,7 @@ This assumes sensitivity and specificity transfer across prevalence, which is un
 
 ## AI assistance disclosure
 
-Claude Code (Anthropic's Claude models: an Opus orchestrator with Haiku subagents) wrote most of the code, this README and the docs. Claude also ran the experiment loop (agents in `.claude/agents/`, protocol in `CLAUDE.md`), wrote the Claude-written training notes for the note model, and performed the AI "external review" and "judge review" rounds (five rounds; every "review" mentioned in this repo was an AI review by Claude). The review texts are not kept in the repo; the fixes each round made are in the commit history (the round-4 commit message says that review was committed, but it was left out). The human author decided personally:
+Claude Code (Anthropic's Claude models: an Opus orchestrator with Haiku subagents) wrote most of the code, this README and the docs. Claude also ran the experiment loop (agents in `.claude/agents/`, protocol in `CLAUDE.md`), wrote the Claude-written training notes for the note model, and performed the AI "external review" and "judge review" rounds (five rounds; every "review" mentioned in this repo was an AI review by Claude). Review texts are not kept in the repo. The human author decided personally:
 
 - **The problem and the user:** offline chest X-ray triage for clinics without a radiologist, framed as refer / don't-refer, not a diagnosis.
 - **The evaluation rules:** a frozen eval (agents may not edit `eval/`), no valid or test scoring during the loop, and thresholds frozen on dev before valid is scored.
