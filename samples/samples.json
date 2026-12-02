@@ -14,7 +14,7 @@
  {
   "name": "Pleural effusion",
   "file": "left-effusion.jpg",
-  "caption": "About this sample: the effusion is in the patient's left lower chest, but the heatmap and the note point to the central middle chest. Heatmaps are coarse 7×7 pointers to where the model looked, not outlines of disease, so always read the whole film."
+  "caption": "About this sample: the effusion is in the patient's left lower chest, but the heatmap and the note point to the central middle chest, so here the note's region is wrong: look at the left base. Heatmaps are coarse 7×7 pointers to where the model looked, not outlines of disease, so always read the whole film."
  },
  {
   "name": "Lateral view (not supported)",
