@@ -87,9 +87,20 @@ const toTensor = (bitmap) => {
   return new ort.Tensor("float32", imageToInput(bitmap, meta), [1, 3, s, s]);
 };
 
+// Show the image that was turned away, so the user can see what was checked (gate and size errors only).
+let errorImgUrl = null;
+function showRejected(file) {
+  if (errorImgUrl) URL.revokeObjectURL(errorImgUrl);
+  errorImgUrl = file ? URL.createObjectURL(file) : null;
+  $("error-img").hidden = !errorImgUrl;
+  if (errorImgUrl) $("error-img").src = errorImgUrl;
+  else $("error-img").removeAttribute("src");
+}
+
 // caption: optional note shown under the heatmap (bundled samples only, see samples/samples.json).
 async function analyze(file, caption) {
   if (!session) return;
+  showRejected(null);
   show("busy");
   $("pick-text").textContent = "Check another X-ray";
   if (history.state?.chexlite !== "result") {
@@ -102,6 +113,7 @@ async function analyze(file, caption) {
       current = null;
       $("error-title").textContent = "This image is too small to read";
       $("error-text").textContent = `It is ${bitmap.width} × ${bitmap.height} pixels. ChexLite needs at least ${MIN_SIDE} pixels on each side; use the original film image, not a thumbnail.`;
+      showRejected(file);
       setStatus("Ready · works offline", "ready");
       show("error");
       return;
@@ -114,6 +126,7 @@ async function analyze(file, caption) {
       current = null;
       $("error-title").textContent = "This isn't a standard upright frontal chest film";
       $("error-text").textContent = `${why} ChexLite only reads upright frontal (PA or AP) chest films, so no result is shown. If this is a frontal chest film, have a radiologist read it.`;
+      showRejected(file);
       setStatus("Ready · works offline", "ready");
       show("error");
       return;

@@ -62,9 +62,9 @@ the left base; a caption under that sample says so. Heatmaps are coarse pointers
 0. **Input check:** if the image is not a frontal chest X-ray (lateral, another body part, a photo of
    something that isn't a chest film, blank), the app says so and shows no result. Photos of chest films
    are accepted; see "Photos of films" under Evaluation for how they affect results.
-1. **Decision:** "Refer to a radiologist" or "No referral suggested", with the any-finding score and
-   threshold. If a finding is flagged but the overall score stays below the referral threshold, the
-   title says "Take a closer look".
+1. **Decision:** "Suggest referral" or "No referral suggested", decided by the any-finding score against
+   the referral threshold (the score itself is not shown; the note states whether it crossed). If a finding
+   is flagged but the overall score stays below the referral threshold, the title says "Take a closer look".
 2. **Findings:** a score bar for each label, with the flag threshold at the bar's midpoint.
 3. **Where to look:** a Grad-CAM heatmap per finding, computed inside the ONNX graph, plus a plain
    region name ("left lower zone").
@@ -258,7 +258,7 @@ that the ONNX path reproduces the valid numbers.
 - **Benefits:** a clinician without radiology support gets a consistent second look, a pointer to where to look,
   and a referral prompt tuned to miss few positives.
 - **False reassurance** is the main harm: 10 of 57 unreferred studies had a finding, and 10 of 128 positive studies
-  were missed (see the numbers section). A "no referral" is never an all-clear. The app says so, and says it
+  were missed (see the numbers section). A "no referral" is never an all-clear. The app says it "doesn't rule out disease", and says it
   screens for five findings only. It is silent on pneumothorax, nodules, TB, fractures, lines and tubes, and everything else.
 - **Over-referral:** a high-sensitivity operating point means many referrals, which costs radiologist time.
 - **Automation bias:** the heatmap shows where the model looked, not proof of a finding; the note comes from the

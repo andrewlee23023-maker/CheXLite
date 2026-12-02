@@ -16,7 +16,7 @@ structured output only (scores, thresholds, refer decision, region names). It ne
   full-precision model's own verified notes for 1,200 real classifier outputs on new dev images plus
   2,000 synthetic prompts (see below).
 - *Export:* ONNX, 4-bit weights (MatMulNBits, block 32). The output layer keeps only the 453 tokens the
-  note model was trained on, at full precision (see below). Each file is under 90 MB so GitHub Pages can serve it; the total download is ~172 MB.
+  note model was trained on, at full precision (see below). Each file is under 90 MB so GitHub Pages can serve it; the weights total ~172 MB, and with the tokenizer and runtime the download is ~235 MB.
   It runs in transformers.js on WebGPU when available, otherwise multithreaded WASM.
 
 **Faithfulness verifier, version 3: an allow-list** (`../app/note.js`, twin in `../llm/note_rules.py`; the two
