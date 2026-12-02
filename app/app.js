@@ -41,6 +41,7 @@ async function init() {
     console.error(e);
     setStatus("Model failed to load", "fail");
     $("pick-label").setAttribute("aria-disabled", "true");
+    $("pick").disabled = true;
     return;
   }
   $("back").onclick = leaveResult;

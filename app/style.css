@@ -162,6 +162,12 @@ main { padding: 0 16px 128px; }
 .btn.primary[aria-disabled="true"] { opacity: 0.5; pointer-events: none; }
 .btn.secondary { background: var(--accent-soft); color: var(--accent); min-height: 48px; }
 .btn:focus-visible, .chip:focus-visible, .status:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.btn:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* The file input stays focusable by keyboard and screen readers; the label around it is the visible button. */
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
 
 dialog {
   border: 0; border-radius: var(--radius); padding: 24px; max-width: min(448px, calc(100vw - 32px));

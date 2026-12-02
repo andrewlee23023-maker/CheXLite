@@ -144,9 +144,11 @@ phone. Details: [docs/llm.md](docs/llm.md).
   then applied unchanged. Valid was scored three times, each with the author's approval: 2026-11-24 after all
   development, 2026-11-28 after review fixes that did not touch the classifier or thresholds, and 2026-11-29 only
   to save per-study scores for the ROC plot. All three are logged in `experiments/valid_runs.log` (the first is tagged
-  "provisional" because meta.json then labelled the same dev thresholds that way). Metrics were identical each time:
-  the committed `final_valid.json` from 11-24 and 11-28 differ only in the ONNX file size, and the 11-29 output
-  matched. It will not be run again.
+  "provisional" because meta.json then labelled the same dev thresholds that way). What survives of each run: the
+  11-24 and 11-28 `final_valid.json` outputs are both in git history (commits `436f90b` and `d05b3c1`) and differ
+  only in the ONNX file size. The 11-29 run committed only its per-study scores (`valid_scores.csv`, commit
+  `a0a1ba0`); its metrics output was overwritten, and that it matched rests on the author's check, not on a stored
+  file. It will not be run again.
 
 Valid is the only held-out set: 200 studies from one public set that many published models have been tuned on.
 The `export/calibrate.py` docstring originally said final thresholds would come from valid. That docstring was not
@@ -297,6 +299,12 @@ that the ONNX path reproduces the valid numbers.
 - No clinician has reviewed the app, and there have been no user interviews yet.
 - Heatmaps are coarse (7×7 Grad-CAM) and not validated against radiologist segmentations.
 - Real phone photos were tried only in an 18-photo test on one iPhone; a tilted photo missed an enlarged heart, and the gate does not protect against photo artifacts (see Photos).
+- An openly licensed film showing near-complete opacification of the left hemithorax, with the mediastinum pulled
+  to that side (consistent with collapse of the left lung; Wikimedia Commons
+  [`ZP atelektaza (13).jpg`](https://commons.wikimedia.org/wiki/File:ZP_atelektaza_(13).jpg)), got only "Take a
+  closer look": atelectasis 0.28, just over its flag threshold, and the overall score under the referral line. A
+  severe, obvious finding was not referred. It is one film, found while screening 58 Commons films for a borderline
+  sample, and is not radiologist-labelled, but it shows the model can underrate large, whole-lung changes.
 - The input gate can't detect a mirrored film, and it wrongly rejects about 0.3% of real frontal films, telling
   the user to get a radiologist read.
 - Heatmaps can land on burned-in text markers (one "LT" marker on a lateral film, now rejected by the gate). Treat the heatmap as a pointer, not evidence.
