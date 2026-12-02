@@ -61,6 +61,13 @@ async function init() {
         try { done = sessionStorage.getItem("chexlite-coi") === "1"; sessionStorage.setItem("chexlite-coi", "1"); } catch { done = true; }
         if (!done && !current) location.reload();
       });
+    } else if (navigator.serviceWorker.controller) {
+      // Returning visit after a deploy: the old worker served this page while the new one installed, and it has
+      // now taken over (skipWaiting + clients.claim in sw.js). Reload once to show the new version, but only on
+      // the start screen so an open result is never thrown away.
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (!current && !$("view-empty").hidden) location.reload();
+      });
     }
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
