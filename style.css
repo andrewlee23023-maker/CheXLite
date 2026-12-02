@@ -136,6 +136,8 @@ main { padding: 0 16px 128px; }
 .bar.on > i { background: var(--refer); }
 .bar::after { content: ""; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 2px; background: var(--text-2); }
 .f-meta { font-size: 13px; color: var(--text-3); }
+.f-near { font-size: 13px; font-weight: 600; color: var(--text-2); margin-top: 2px; }
+.f-warn { font-size: 13px; color: var(--text-3); font-style: italic; margin-top: 2px; }
 
 .note-head { display: flex; justify-content: space-between; align-items: baseline; }
 .note { margin: 0; color: var(--text-2); }

@@ -32,3 +32,9 @@ your own image. They are **not** CheXpert images and were not used for training 
 - Author: Mikael Häggström
 - License: CC0 (http://creativecommons.org/publicdomain/zero/1.0/deed.en)
 - Changes: Downscaled thumbnail from Wikimedia Commons, converted to grayscale JPEG.
+
+## pneumonia-rul.jpg
+- Source: [File:Pneumonia x ray.jpg](https://commons.wikimedia.org/wiki/File:Pneumonia_x_ray.jpg), originally from the CDC Public Health Image Library
+- Author: CDC (U.S. Centers for Disease Control and Prevention)
+- License: Public domain (work of the U.S. federal government)
+- Changes: none (the original file, a blue-tinted photo of the film; the app converts it to grayscale like any input).

@@ -17,6 +17,11 @@
   "caption": "About this sample: the effusion is in the patient's left lower chest, but the heatmap and the note point to the central middle chest, so here the note's region is wrong: look at the left base. Heatmaps are coarse 7×7 pointers to where the model looked, not outlines of disease, so always read the whole film."
  },
  {
+  "name": "Subtle pneumonia (borderline)",
+  "file": "pneumonia-rul.jpg",
+  "caption": "About this sample: the source describes increased shadowing in the right upper lobe. Consolidation scores right at its flag threshold and the overall score stays under the referral line, so the app suggests a closer look instead of referral. The heatmap points to the central middle chest, not the right upper lobe. Decide on clinical grounds whether to refer."
+ },
+ {
   "name": "Lateral view (not supported)",
   "file": "lateral-view.jpg"
  }

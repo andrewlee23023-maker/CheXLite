@@ -219,12 +219,33 @@ function render() {
     const sc = f.p_raw.toFixed(d), th = f.thr_raw.toFixed(d);
     li.querySelector(".bar").setAttribute("aria-label", `${f.name}: score ${sc}, threshold ${th}`);
     li.querySelector(".f-meta").textContent = `Score ${sc} · threshold ${th}${f.flagged && f.region ? ` · ${f.region}` : ""}`;
+    if (nearThreshold(f.p_raw, f.thr_raw)) {
+      const near = document.createElement("div");
+      near.className = "f-near";
+      near.textContent = f.flagged
+        ? "Close to threshold: only just flagged."
+        : "Close to threshold: only just below the flag.";
+      li.append(near);
+    }
+    if (f.label === "Cardiomegaly" && !f.flagged) {  // valid flag sensitivity 48% (experiments_results/final_valid.json)
+      const warn = document.createElement("div");
+      warn.className = "f-warn";
+      warn.textContent = "This flag caught only about half of enlarged hearts in testing (48%), so no flag doesn't rule one out.";
+      li.append(warn);
+    }
     ul.append(li);
   }
 
   renderNote(facts);
   setStatus(`Ready · analyzed in ${ms} ms`, "ready");
   show("result");
+}
+
+// "Close to threshold": within 0.05 of the flag threshold and within half the threshold, so low thresholds
+// (consolidation 0.05) don't mark every near-zero score as borderline.
+function nearThreshold(p, thr) {
+  const d = Math.abs(p - thr);
+  return d <= 0.05 && d <= 0.5 * thr;
 }
 
 const AI_KEY = "chexlite-ai-note";
