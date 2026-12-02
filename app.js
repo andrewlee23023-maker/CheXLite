@@ -30,15 +30,32 @@ function setStatus(text, cls) {
   $("status").className = `status ${cls || ""}`;
 }
 
+const SINGLE_KEY = "chexlite-single-thread";
+const singleThreadOnly = () => { try { return localStorage.getItem(SINGLE_KEY) === "1"; } catch { return true; } };
+
 async function init() {
   try {
     meta = await (await fetch("model/meta.json")).json();
     ort.env.wasm.wasmPaths = new URL("vendor/ort/", location.href).href;
-    ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
-    session = await ort.InferenceSession.create("model/chexlite.onnx", { executionProviders: ["wasm"] });
+    const threads = self.crossOriginIsolated && !singleThreadOnly() ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+    ort.env.wasm.numThreads = threads;
+    const create = ort.InferenceSession.create("model/chexlite.onnx", { executionProviders: ["wasm"] });
+    // Multithreaded WASM can fail or stall on some phones (iOS Safari, low memory). If it does, remember
+    // single-threaded for this device and reload once; ONNX Runtime fixes its thread count at first use.
+    session = threads > 1
+      ? await Promise.race([create, new Promise((_, no) => setTimeout(() => no(new Error("threaded load timed out")), 20000))])
+      : await create;
     setStatus("Ready · works offline", "ready");
   } catch (e) {
     console.error(e);
+    if (ort.env.wasm.numThreads > 1 && !singleThreadOnly()) {
+      try { localStorage.setItem(SINGLE_KEY, "1"); } catch {}
+      if (singleThreadOnly()) {                       // only reload if the setting stuck, so this can't loop
+        setStatus("Retrying with one thread…", "");
+        location.reload();
+        return;
+      }
+    }
     setStatus("Model failed to load", "fail");
     $("pick-label").setAttribute("aria-disabled", "true");
     $("pick").disabled = true;
