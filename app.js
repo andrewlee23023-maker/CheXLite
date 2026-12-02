@@ -3,7 +3,23 @@ import { imageToInput, decodeImage } from "./preprocess.js";
 
 const $ = (id) => document.getElementById(id);
 const views = ["empty", "busy", "error", "result"];
-const show = (v) => views.forEach((n) => ($(`view-${n}`).hidden = n !== v));
+const show = (v) => {
+  views.forEach((n) => ($(`view-${n}`).hidden = n !== v));
+  $("back").hidden = v === "empty" || v === "busy";
+};
+
+// Back to the start screen (sample list). Browser Back does the same: each analysis pushes one history entry.
+function goHome() {
+  show("empty");
+  $("pick-text").textContent = "Choose or take X-ray photo";
+  $("pick").value = "";
+  window.scrollTo(0, 0);
+}
+function leaveResult() {
+  if (history.state?.chexlite === "result") history.back();  // popstate -> goHome
+  else { history.replaceState(null, "", location.pathname); goHome(); }
+}
+addEventListener("popstate", () => goHome());
 
 let session, meta, current;
 let samples = [];
@@ -27,6 +43,8 @@ async function init() {
     $("pick-label").setAttribute("aria-disabled", "true");
     return;
   }
+  $("back").onclick = leaveResult;
+  $("home").onclick = (e) => { e.preventDefault(); leaveResult(); };
   $("about-metrics").textContent = meta.metrics_summary || `Thresholds from ${meta.threshold_source}.`;
   await loadSamples();
   const img = new URLSearchParams(location.search).get("img");  // e.g. ?img=samples/x.jpg (demo links)
@@ -74,6 +92,10 @@ async function analyze(file, caption) {
   if (!session) return;
   show("busy");
   $("pick-text").textContent = "Check another X-ray";
+  if (history.state?.chexlite !== "result") {
+    history.replaceState(null, "", location.pathname);  // drop ?img= so Back lands on the start screen
+    history.pushState({ chexlite: "result" }, "", location.pathname);
+  }
   try {
     const bitmap = await decodeImage(file);
     if (Math.min(bitmap.width, bitmap.height) < MIN_SIDE) {
