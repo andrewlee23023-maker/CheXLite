@@ -1,6 +1,6 @@
 // Offline cache: the core app is precached on first visit. The optional AI-note model and its runtime
 // (~390 MB) are cached on first use by the fetch handler below, after the user opts in.
-const CACHE = "chexlite-v8";  // bump whenever cached files change (old caches are deleted on activate)
+const CACHE = "chexlite-v9";  // bump whenever cached files change (old caches are deleted on activate)
 const ASSETS = [
   "./", "index.html", "style.css", "app.js", "note.js", "preprocess.js", "llm.js", "icon.svg", "manifest.webmanifest",
   "samples/samples.json", "samples/normal-pa.jpg", "samples/cardiomegaly.jpg", "samples/heart-failure.jpg",
@@ -10,7 +10,10 @@ const ASSETS = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // cache: "reload" skips the browser's HTTP cache (GitHub Pages sends max-age=600), so an update never
+  // re-caches the previous version's files under the new cache name.
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: "reload" }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
