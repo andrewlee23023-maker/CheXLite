@@ -13,16 +13,17 @@
 </head>
 <body>
   <header class="top">
-    <div class="brand">
+    <a class="brand" id="home" href="./" aria-label="ChexLite home">
       <img src="icon.svg" alt="" width="32" height="32">
       <span>ChexLite</span>
-    </div>
+    </a>
     <button class="status" id="status" type="button" aria-live="polite">
       <span class="dot"></span><span id="status-text">Loading model…</span>
     </button>
   </header>
 
   <main id="main">
+    <button id="back" class="back" type="button" hidden>&larr; Back</button>
     <!-- Empty state -->
     <section id="view-empty" class="view">
       <h1>Check a chest X-ray</h1>
