@@ -6,7 +6,7 @@
 
 **Headline result.** On 200 CheXpert valid studies, mean AUROC is 0.865 [0.839–0.889]. With the referral threshold frozen on dev, referral sensitivity is 92.2% [86.2–95.7] (118 of 128 positive studies), specificity 65.3%, and referral rate 71.5%. Sensitivity is below the 95% target; we report it rather than retune on valid.
 
-**Biggest limitations.** Valid is the only held-out set (200 studies, wide CIs). Training labels come from report text. The cardiomegaly flag catches 48% of cardiomegaly cases, and heatmaps are coarse. Training data come from one US hospital. It says nothing about TB or other findings. Photos of films degrade the model in a synthetic test. Timings are from a desktop browser; no real phone has been measured.
+**Biggest limitations.** Valid is the only held-out set (200 studies, wide CIs). Training labels come from report text. The cardiomegaly flag catches 48% of cardiomegaly cases, and heatmaps are coarse. Training data come from one US hospital. It says nothing about TB or other findings. Photos of films degrade the model, in a synthetic test and in a small real-photo test where a tilted photo missed an enlarged heart. Phone speed was measured on one iPhone 15 only.
 
 **Demo:** [live demo](https://andrewlee23023-maker.github.io/CheXLite/)
 
@@ -178,9 +178,11 @@ Full numbers: `experiments_results/final_valid.json`.
 
 **Speed.** `tests/latency_bench.py`, desktop headless Edge (WASM, 4 threads, Intel i7-14650HX, two runs of 30 timed
 inferences): model load about 0.5–0.7 s, median inference 16.5 ms. With the CPU throttled 4× and 6×, medians were
-about 480 ms and 810 ms, a rough proxy since throttling applies unevenly to WASM threads. No real phone has been
-measured, so "phone-sized" refers only to size (17.1 MB ONNX). Rerun on a real device before claiming more. Raw
-results: [`experiments_results/latency.json`](experiments_results/latency.json).
+about 480 ms and 810 ms, a rough proxy since throttling applies unevenly to WASM threads. On a real phone (iPhone 15,
+Safari, the live demo), the app's "analyzed in" figure over 14 photos had a median of 150 ms (range 72–287 ms;
+[`experiments_results/phone_photos_iphone15.csv`](experiments_results/phone_photos_iphone15.csv)). That is one
+phone; older and low-end Android phones are untested. Desktop raw results:
+[`experiments_results/latency.json`](experiments_results/latency.json).
 
 **Input gate** (thresholds set on dev; `experiments_results/input_gate.json`). Share of images rejected:
 
@@ -215,9 +217,31 @@ and gate:
 
 The gate accepts 95–100% of these, so it does not stop them. The model degrades instead, by up to 0.08 AUROC, and
 up to 5% of positive films lose their referral (blur and compression are worst for missed findings). The artifacts
-are simulated, so the effect size is uncertain; real phone photos still need testing. Examples:
+are simulated, so the effect size is uncertain. Examples:
 [`docs/figures/photo_examples.png`](docs/figures/photo_examples.png); numbers:
 [`experiments_results/photo_robustness.json`](experiments_results/photo_robustness.json).
+
+**Real phone photos (small test, iPhone 15).** The author photographed the six bundled sample films on a laptop
+screen with an iPhone 15 through the live demo, three ways each: straight on, with the phone rotated 45°, and with the
+phone's flashlight on. Photos that included the laptop around the film were rejected by the gate until they were
+cropped to the film, so these results assume the user frames or crops the film. Raw scores:
+[`experiments_results/phone_photos_iphone15.csv`](experiments_results/phone_photos_iphone15.csv).
+
+| Film (decision on the original file) | Straight on | Rotated 45° | Flashlight |
+|---|---|---|---|
+| Normal PA (no referral) | No referral | No referral | No referral |
+| Enlarged heart (refer, cardiomegaly 0.78) | Refer (0.51) | **No referral, nothing flagged** (cardiomegaly 0.10) | Closer look only (cardiomegaly 0.23) |
+| Edema + enlarged heart (refer, edema 0.84) | Refer | Refer | Refer |
+| Pleural effusion (refer, effusion 0.97) | Refer | Rejected by the gate | Refer |
+| Subtle pneumonia (closer look, consolidation 0.06) | No referral | No referral | Refer (effusion score 0.31) |
+| Lateral view (rejected) | Rejected | Rejected | Rejected |
+
+Of the 9 photos of the three films the app refers, 6 were still referred, 1 was rejected, 1 dropped to "take a closer
+look", and 1 (the enlarged heart at 45°) got no referral and no flag. That is the miss that matters, and it repeats
+the synthetic finding: photos mostly lower scores, and cardiomegaly is the most fragile. All 3 normal photos stayed
+unreferred, and all 3 lateral photos were rejected. This is 18 photos of 6 films on one phone: an anecdote, not a
+measurement. Based on it, the start screen tells users to prefer the original image file, and otherwise to hold the
+phone straight on, crop to the film and avoid flash and glare.
 
 ### Comparison with published CheXpert results (same 200 valid studies)
 
@@ -272,14 +296,37 @@ that the ONNX path reproduces the valid numbers.
   so the final CIs are wide, and there is no external test set.
 - No clinician has reviewed the app, and there have been no user interviews yet.
 - Heatmaps are coarse (7×7 Grad-CAM) and not validated against radiologist segmentations.
-- Real phone photos are not evaluated; the gate does not protect against photo artifacts (see Photos).
+- Real phone photos were tried only in an 18-photo test on one iPhone; a tilted photo missed an enlarged heart, and the gate does not protect against photo artifacts (see Photos).
 - The input gate can't detect a mirrored film, and it wrongly rejects about 0.3% of real frontal films, telling
   the user to get a radiologist read.
 - Heatmaps can land on burned-in text markers (one "LT" marker on a lateral film, now rejected by the gate). Treat the heatmap as a pointer, not evidence.
 
 ## Reproduce
 
-Everything runs from this one checkout: put CheXpert-v1.0-small under `data/chexpert/` (gitignored); scripts find
+**Fastest checks, no data needed (about a minute, Node 18+):**
+
+```bash
+node tests/test_resize.mjs     # browser preprocessing is byte-identical to Pillow (7/7 cases)
+node llm/test_parity.mjs       # the app's note verifier and the Python verifier agree (4,714 cases)
+# Try the app: serve app/ over http (e.g. python -m http.server -d app 8000) and open http://localhost:8000
+```
+
+**Reproduce the numbers from the shipped model, no training** (needs CheXpert-v1.0-small, which requires
+accepting Stanford AIMI's research-use agreement):
+
+```bash
+pip install -r requirements.txt -r requirements-export.txt
+# Download CheXpert-v1.0-small into data/chexpert/
+python eval/split.py                          # rebuilds the patient-level split (seeded)
+git diff --exit-code --ignore-cr-at-eol eval/MANIFEST.json   # no diff = the same split the author used
+python export/onnx_eval.py --split dev        # scores the shipped app/model/chexlite.onnx on dev
+git diff --ignore-cr-at-eol experiments_results/onnx_dev.json   # no metric changes = reproduced
+```
+
+Scoring valid (`--split valid`) reproduces the headline numbers. It is logged to `experiments/valid_runs.log`;
+the author has stopped running it, but you can.
+
+**Full pipeline, training included.** Everything runs from this one checkout: put CheXpert-v1.0-small under `data/chexpert/` (gitignored); scripts find
 `src/`, `eval/`, the data and `checkpoints/` here (`CHEXLITE_MAIN` or `--main` can point elsewhere; without data here they fall back to a sibling `../chexlite`, the author's layout). Pinned
 dependencies: `requirements.txt` (classifier), `requirements-llm.txt` (note model), `requirements-export.txt` (ONNX export and evaluation).
 
@@ -302,7 +349,7 @@ python tests/browser_parity.py ref && python tests/parity_server.py   # then ope
 python llm/real_facts.py --n 1500 --seed 2 --exclude llm/data/real_facts.jsonl llm/data/real_facts_heldout.jsonl --out llm/data/real_facts_dev2.jsonl
 head -1200 llm/data/real_facts_dev2.jsonl > llm/data/dev2_train.jsonl; tail -300 llm/data/real_facts_dev2.jsonl > llm/data/dev2_select.jsonl
 python llm/qat.py --out llm/runs/gemma270m-qat   # quantization-aware fine-tuning
-PYTHONNOUSERSITE=1 .venv-export/Scripts/python llm/export_browser.py --model llm/runs/gemma270m-qat/model --facts llm/data/real_facts_heldout.jsonl --verify-n 400
+PYTHONNOUSERSITE=1 python llm/export_browser.py --model llm/runs/gemma270m-qat/model --facts llm/data/real_facts_heldout.jsonl --verify-n 400
 # App: serve app/ over http(s) and open index.html
 ```
 

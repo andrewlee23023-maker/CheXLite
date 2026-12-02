@@ -1,10 +1,10 @@
 // Offline cache: the core app is precached on first visit. The optional AI-note model and its runtime
 // (~235 MB: ~172 MB weights, 34 MB tokenizer, 28 MB runtime) are cached on first use by the fetch handler below, after the user opts in.
-const CACHE = "chexlite-v11";  // bump whenever cached files change (old caches are deleted on activate)
+const CACHE = "chexlite-v14";  // bump whenever cached files change (old caches are deleted on activate)
 const ASSETS = [
   "./", "index.html", "style.css", "app.js", "note.js", "preprocess.js", "llm.js", "icon.svg", "manifest.webmanifest",
   "samples/samples.json", "samples/normal-pa.jpg", "samples/cardiomegaly.jpg", "samples/heart-failure.jpg",
-  "samples/left-effusion.jpg", "samples/lateral-view.jpg",
+  "samples/left-effusion.jpg", "samples/pneumonia-rul.jpg", "samples/lateral-view.jpg",
   "model/meta.json", "model/chexlite.onnx",
   "vendor/ort/ort.wasm.min.js", "vendor/ort/ort-wasm-simd-threaded.wasm", "vendor/ort/ort-wasm-simd-threaded.mjs",
 ];

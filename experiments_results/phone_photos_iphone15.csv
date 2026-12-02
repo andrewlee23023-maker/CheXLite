@@ -1,0 +1,19 @@
+,Cardiomegaly,Atelectasis,Edema,Consolidation,Pleural effusion,Time (ms)
+"Normal-pa, base",0.01,0.01,0,0,0.08,118
+"Normal-pa, 45 degree",0.01,0.03,0.01,0.02,0.04,238
+"Normal-pa, flash",0.02,0.03,0.02,0.05,0.2,90
+"Cardiomegaly, base",0.51,0.07,0.04,0.01,0.03,287
+"Cardiomegaly, 45 degree",0.1,0.14,0.01,0.01,0.02,264
+"Cardiomegaly, flash",0.23,0.04,0.08,0.11,0.05,189
+"Heart failure, normal",0.28,0.2,0.75,0.17,0.38,134
+"Heart failure, 45 degree",0.23,0.13,0.75,0.02,0.35,173
+"Heart failure, flash",0.52,0.09,0.92,0.046,0.29,131
+"Left effusion, normal",0.02,0.33,0.02,0.055,0.93,165
+"Left effusion, 45 degree",Rejected,Rejected,Rejected,Rejected,Rejected,Rejected
+"Left effusion, flash",0.07,0.33,0.14,0.04,0.76,82
+"Pneumonia, normal",0.02,0.2,0.01,0.047,0.13,166
+"Pneumonia, 45 degree",0.02,0.26,0.02,0.04,0.17,119
+"Pneumonia, flash",0.07,0.18,0.04,0.12,0.31,72
+"Lateral, normal",Rejected,Rejected,Rejected,Rejected,Rejected,Rejected
+"Lateral, 45 degree",Rejected,Rejected,Rejected,Rejected,Rejected,Rejected
+"Lateral, flash",Rejected,Rejected,Rejected,Rejected,Rejected,Rejected
