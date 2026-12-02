@@ -2,7 +2,8 @@
 
     python src/train.py           # loop budget from eval/budget.yaml (used by agents)
     python src/train.py --full    # final model, all data (human only)
-Writes checkpoints/model.pt.
+Writes checkpoints/model.pt; --full also writes checkpoints/final.pt, the checkpoint that
+export/export_onnx.py and export/calibrate.py read by default.
 """
 import argparse
 import math
@@ -72,9 +73,12 @@ def main():
                 run = 0.0
 
     (REPO / "checkpoints").mkdir(exist_ok=True)
-    torch.save({"state_dict": model.state_dict(), "cfg": cfg, "full": args.full}, REPO / "checkpoints" / "model.pt")
+    ckpt = {"state_dict": model.state_dict(), "cfg": cfg, "full": args.full}
+    names = ["model.pt", "final.pt"] if args.full else ["model.pt"]
+    for name in names:
+        torch.save(ckpt, REPO / "checkpoints" / name)
     n_params = sum(p.numel() for p in model.parameters())
-    print(f"saved checkpoints/model.pt | {n_params / 1e6:.2f}M params | {time.time() - t0:.0f}s")
+    print(f"saved checkpoints/{' + '.join(names)} | {n_params / 1e6:.2f}M params | {time.time() - t0:.0f}s")
 
 
 if __name__ == "__main__":

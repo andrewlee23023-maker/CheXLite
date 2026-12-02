@@ -30,11 +30,11 @@ This assumes sensitivity and specificity transfer across prevalence, which is un
 
 ## AI assistance disclosure
 
-Claude Code (Anthropic's Claude models: an Opus orchestrator with Haiku subagents) wrote most of the code, this README and the docs. Claude also ran the experiment loop (agents in `.claude/agents/`, protocol in `CLAUDE.md`), wrote the Claude-written training notes for the note model, and performed the AI "external review" and "judge review" rounds (five rounds; every "review" mentioned in this repo was an AI review by Claude). Review texts are not kept in the repo. The human author decided personally:
+Claude Code (Anthropic's Claude models: an Opus orchestrator with Haiku subagents) wrote most of the code, this README and the docs. Claude also ran the experiment loop (agents in `.claude/agents/`, protocol in `CLAUDE.md`), wrote the Claude-written training notes for the note model, and performed the AI "external review" and "judge review" rounds (seven rounds; every "review" mentioned in this repo was an AI review by Claude). Review texts are not kept in the repo. The human author decided personally:
 
 - **The problem and the user:** offline chest X-ray triage for clinics without a radiologist, framed as refer / don't-refer, not a diagnosis.
 - **The evaluation rules:** a frozen eval (agents may not edit `eval/`), no valid or test scoring during the loop, and thresholds frozen on dev before valid is scored.
-- **Every valid run:** each of the three runs in `experiments/valid_runs.log` (2026-11-24, 11-28, 11-29) happened only after the author approved it, and the author capped valid at those three.
+- **Every valid run:** each of the three runs in `experiments/valid_runs.log` (2026-11-24, 11-28, 11-29) happened only after the author approved it (approvals were given in the Claude Code chat and are not recorded in the repo), and the author capped valid at those three.
 - **The reviews:** the author commissioned each AI judge review and chose which of its fixes to make.
 
 ## Problem and who has it
@@ -68,7 +68,7 @@ the left base; a caption under that sample says so. Heatmaps are coarse pointers
 2. **Findings:** a score bar for each label, with the flag threshold at the bar's midpoint.
 3. **Where to look:** a Grad-CAM heatmap per finding, computed inside the ONNX graph, plus a plain
    region name ("left lower zone").
-4. **Note:** a templated note by default. Opt in to on-device AI notes (one-time ~170 MB download); the
+4. **Note:** a templated note by default. Opt in to on-device AI notes (one-time ~235 MB download: ~172 MB of weights plus tokenizer and runtime); the
    app shows the AI note **only if** the verifier finds it consistent with the model output.
 
 ## Method
@@ -77,7 +77,7 @@ the left base; a caption under that sample says so. Heatmaps are coarse pointers
 on CheXpert-v1.0-small. Uncertain labels follow the CheXpert paper's per-label policy (U-ones for
 atelectasis, edema and effusion; U-zeros for consolidation), except cardiomegaly, where they are ignored
 (a change kept by the loop below). Studies are scored by the maximum over their images. Export: ONNX,
-~17 MB fp32, with an analytic Grad-CAM head checked against autograd (max probability difference 4e-7).
+~17 MB fp32, with an analytic Grad-CAM head checked against autograd at export (`export/export_onnx.py` asserts probabilities within 1e-5 and Grad-CAM maps within 1e-4).
 
 **The app computes what was evaluated.** The browser reproduces the training preprocessing: `app/preprocess.js`
 ports PIL's grayscale and antialiased bilinear resize, fixed-point arithmetic included, and
@@ -125,7 +125,7 @@ shipped model's notes pass 95.3% [92.7, 96.9] (381/400). The verifier's allow-li
 sentences, so this partly measures style match. Correct Claude-written notes pass 0/400.
 
 Caveats: the note adds no diagnostic information, and the verifier checks consistency, not clinical correctness.
-It is an opt-in, one-time ~170 MB download, takes about 15–60 s per note on a desktop, and has not been timed on a
+It is an opt-in, one-time ~235 MB download (~172 MB of weights plus tokenizer and runtime), takes about 15–60 s per note on a desktop, and has not been timed on a
 phone. Details: [docs/llm.md](docs/llm.md).
 
 ## Evaluation
@@ -149,8 +149,11 @@ phone. Details: [docs/llm.md](docs/llm.md).
   matched. It will not be run again.
 
 Valid is the only held-out set: 200 studies from one public set that many published models have been tuned on.
-An earlier `export/calibrate.py`
-docstring planned to take final thresholds from valid; that was changed to dev-only before valid was scored.
+The `export/calibrate.py` docstring originally said final thresholds would come from valid. That docstring was not
+changed to dev-only until 2026-11-28 (commit `d05b3c1`), four days after the first valid run. The thresholds
+scored on 2026-11-24 were the dev thresholds: `experiments/valid_runs.log` records `thresholds=dev (provisional)`
+for that run, and later runs scored the same thresholds with identical results. That log line is the only record
+of which thresholds the first run used.
 
 **Final results, CheXpert valid** (200 studies, 128 with at least one finding; MobileNetV3, 17.1 MB ONNX including the input gate):
 
@@ -254,9 +257,9 @@ that the ONNX path reproduces the valid numbers.
 
 - **Benefits:** a clinician without radiology support gets a consistent second look, a pointer to where to look,
   and a referral prompt tuned to miss few positives.
-- **False reassurance** is the main harm: 10 of 57 unreferred films had a finding, and 10 of 128 positive studies
-  were missed (see the numbers section). A "no referral" is never an all-clear. The app says so, and that it
-  screens for five findings only, silent on pneumothorax, nodules, TB, fractures, lines and tubes, and everything else.
+- **False reassurance** is the main harm: 10 of 57 unreferred studies had a finding, and 10 of 128 positive studies
+  were missed (see the numbers section). A "no referral" is never an all-clear. The app says so, and says it
+  screens for five findings only. It is silent on pneumothorax, nodules, TB, fractures, lines and tubes, and everything else.
 - **Over-referral:** a high-sensitivity operating point means many referrals, which costs radiologist time.
 - **Automation bias:** the heatmap shows where the model looked, not proof of a finding; the note comes from the
   model's own output, so it cannot be more correct than the classifier.

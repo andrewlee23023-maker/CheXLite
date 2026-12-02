@@ -28,5 +28,6 @@ experiments/runs/
 experiments/STOP
 tests/_out/
 
-# Per-study valid scores with CheXpert labels (licensed data): never commit
+# Per-study valid scores joined with CheXpert labels (licensed data): never commit.
+# experiments_results/valid_scores.csv (scores only, no labels) is committed on purpose for the ROC plot.
 experiments_results/_local/

@@ -236,7 +236,7 @@ async function renderNote(facts) {
   if (aiEnabled()) aiNote(facts, false);
 }
 
-// The note model (~170 MB) is cached for offline use; ask for persistent storage and warn if space is short.
+// The note model and its runtime (~235 MB) is cached for offline use; ask for persistent storage and warn if space is short.
 async function checkStorage() {
   try {
     await navigator.storage?.persist?.();
