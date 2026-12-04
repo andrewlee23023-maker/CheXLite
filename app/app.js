@@ -113,13 +113,16 @@ const toTensor = (bitmap) => {
 };
 
 // Show the image that was turned away, so the user can see what was checked (gate and size errors only).
-let errorImgUrl = null;
-function showRejected(file) {
-  if (errorImgUrl) URL.revokeObjectURL(errorImgUrl);
-  errorImgUrl = file ? URL.createObjectURL(file) : null;
-  $("error-img").hidden = !errorImgUrl;
-  if (errorImgUrl) $("error-img").src = errorImgUrl;
-  else $("error-img").removeAttribute("src");
+// Drawn from the decoded bitmap onto a canvas, like the result view: iOS Safari doesn't show blob: <img>
+// URLs on this cross-origin-isolated page.
+function showRejected(bitmap) {
+  const c = $("error-img");
+  c.hidden = !bitmap;
+  if (!bitmap) return;
+  const scale = Math.min(1, 480 / bitmap.height, 960 / bitmap.width);   // 2x the 240 px display height
+  c.width = Math.max(1, Math.round(bitmap.width * scale));
+  c.height = Math.max(1, Math.round(bitmap.height * scale));
+  c.getContext("2d").drawImage(bitmap, 0, 0, c.width, c.height);
 }
 
 // caption: optional note shown under the heatmap (bundled samples only, see samples/samples.json).
@@ -138,7 +141,7 @@ async function analyze(file, caption) {
       current = null;
       $("error-title").textContent = "This image is too small to read";
       $("error-text").textContent = `It is ${bitmap.width} × ${bitmap.height} pixels. ChexLite needs at least ${MIN_SIDE} pixels on each side; use the original film image, not a thumbnail.`;
-      showRejected(file);
+      showRejected(bitmap);
       setStatus("Ready · works offline", "ready");
       show("error");
       return;
@@ -151,7 +154,7 @@ async function analyze(file, caption) {
       current = null;
       $("error-title").textContent = "This isn't a standard upright frontal chest film";
       $("error-text").textContent = `${why} ChexLite only reads upright frontal (PA or AP) chest films, so no result is shown. If this is a frontal chest film, have a radiologist read it.`;
-      showRejected(file);
+      showRejected(bitmap);
       setStatus("Ready · works offline", "ready");
       show("error");
       return;
