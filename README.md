@@ -42,7 +42,11 @@ Claude Code (Anthropic's Claude models: an Opus orchestrator with Haiku subagent
 The user is a GP, clinical officer or nurse at a clinic that takes chest X-rays but has no radiologist on site.
 Today that clinician reads the film themselves, or sends it for a remote read and waits, often days. At the
 point of care the question is usually not "what is the diagnosis" but "does this film need a radiologist, and
-where should I look?" ChexLite answers that for five findings (the CheXpert competition labels: atelectasis,
+where should I look?" WHO's tuberculosis screening guidance makes the same point: radiologists are scarce in many
+settings, and chest films are often read by general practitioners without radiology training
+([WHO, 2021](https://tbksp.who.int/en/node/1318)). More broadly, an estimated two-thirds of the world's population
+lacks adequate access to basic medical imaging ([Mbewe et al., Pan Afr Med J 2020](https://doi.org/10.11604/pamj.2020.36.32.21043)).
+ChexLite does not fix missing X-ray machines; it targets clinics that have one but no radiologist. ChexLite answers that for five findings (the CheXpert competition labels: atelectasis,
 cardiomegaly, consolidation, edema, pleural effusion). It works offline, because these clinics often have poor
 connectivity, and it is a second look, not a replacement for the radiologist. We have not yet spoken to
 clinicians in this setting (see Limitations).
@@ -54,10 +58,12 @@ clinicians in this setting (see Limitations).
 [enlarged heart](https://andrewlee23023-maker.github.io/CheXLite/?img=samples/cardiomegaly.jpg),
 [edema + enlarged heart](https://andrewlee23023-maker.github.io/CheXLite/?img=samples/heart-failure.jpg),
 [pleural effusion](https://andrewlee23023-maker.github.io/CheXLite/?img=samples/left-effusion.jpg),
+[subtle pneumonia (borderline)](https://andrewlee23023-maker.github.io/CheXLite/?img=samples/pneumonia-rul.jpg),
 [lateral view (rejected)](https://andrewlee23023-maker.github.io/CheXLite/?img=samples/lateral-view.jpg).
-The samples are openly licensed films from Wikimedia Commons, not CheXpert (`app/samples/ATTRIBUTION.md`).
-On the pleural effusion sample the score is right (0.97), but the heatmap points to the central chest, not
-the left base; a caption under that sample says so. Heatmaps are coarse pointers, not outlines.
+The samples are openly licensed films from Wikimedia Commons (one originally from the CDC), not CheXpert (`app/samples/ATTRIBUTION.md`).
+On the pleural effusion sample the score is high (0.97), but the heatmap points to the central chest, not
+the left base; a caption under that sample says so. The borderline sample's heatmap also misses the area its
+source describes. Heatmaps are coarse pointers, not outlines.
 
 0. **Input check:** if the image is not a frontal chest X-ray (lateral, another body part, a photo of
    something that isn't a chest film, blank), the app says so and shows no result. Photos of chest films
